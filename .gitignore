@@ -1,0 +1,16 @@
+# Gradle
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine config
+local.properties
+*.iml
+.idea/
+
+# OS noise
+.DS_Store
+Thumbs.db
