@@ -107,6 +107,16 @@ object I18n {
         "store" to "Store",
         "lume_settings" to "Lume Settings",
         "wallpapers" to "Wallpapers",
+        "app_info" to "App info",
+        "uninstall" to "Uninstall",
+        "install" to "Install",
+        "updates" to "Updates",
+        "check_updates" to "Check for updates",
+        "checking_updates" to "Checking for updates…",
+        "up_to_date" to "You're up to date",
+        "update_downloading" to "Downloading update…",
+        "update_ready" to "Update ready",
+        "no_apps" to "No apps found",
     )
 
     private val it = mapOf(
@@ -179,6 +189,16 @@ object I18n {
         "store" to "Store",
         "lume_settings" to "Impostazioni Lume",
         "wallpapers" to "Sfondi",
+        "app_info" to "Info app",
+        "uninstall" to "Disinstalla",
+        "install" to "Installa",
+        "updates" to "Aggiornamenti",
+        "check_updates" to "Controlla aggiornamenti",
+        "checking_updates" to "Controllo aggiornamenti…",
+        "up_to_date" to "Sei aggiornato",
+        "update_downloading" to "Download aggiornamento…",
+        "update_ready" to "Aggiornamento pronto",
+        "no_apps" to "Nessuna app trovata",
     )
 
     private val fr = mapOf(
@@ -251,6 +271,16 @@ object I18n {
         "store" to "Boutique",
         "lume_settings" to "Réglages Lume",
         "wallpapers" to "Fonds d'écran",
+        "app_info" to "Infos de l'appli",
+        "uninstall" to "Désinstaller",
+        "install" to "Installer",
+        "updates" to "Mises à jour",
+        "check_updates" to "Rechercher des mises à jour",
+        "checking_updates" to "Recherche de mises à jour…",
+        "up_to_date" to "Tout est à jour",
+        "update_downloading" to "Téléchargement de la mise à jour…",
+        "update_ready" to "Mise à jour prête",
+        "no_apps" to "Aucune appli trouvée",
     )
 
     private val es = mapOf(
@@ -323,6 +353,16 @@ object I18n {
         "store" to "Tienda",
         "lume_settings" to "Ajustes de Lume",
         "wallpapers" to "Fondos",
+        "app_info" to "Info de la app",
+        "uninstall" to "Desinstalar",
+        "install" to "Instalar",
+        "updates" to "Actualizaciones",
+        "check_updates" to "Buscar actualizaciones",
+        "checking_updates" to "Buscando actualizaciones…",
+        "up_to_date" to "Estás al día",
+        "update_downloading" to "Descargando actualización…",
+        "update_ready" to "Actualización lista",
+        "no_apps" to "No se encontraron apps",
     )
 
     private val de = mapOf(
@@ -395,6 +435,16 @@ object I18n {
         "store" to "Store",
         "lume_settings" to "Lume-Einstellungen",
         "wallpapers" to "Hintergründe",
+        "app_info" to "App-Info",
+        "uninstall" to "Deinstallieren",
+        "install" to "Installieren",
+        "updates" to "Updates",
+        "check_updates" to "Nach Updates suchen",
+        "checking_updates" to "Suche nach Updates…",
+        "up_to_date" to "Du bist auf dem neuesten Stand",
+        "update_downloading" to "Update wird heruntergeladen…",
+        "update_ready" to "Update bereit",
+        "no_apps" to "Keine Apps gefunden",
     )
 
     private val pt = mapOf(
@@ -467,6 +517,16 @@ object I18n {
         "store" to "Loja",
         "lume_settings" to "Configurações do Lume",
         "wallpapers" to "Papéis de parede",
+        "app_info" to "Info do app",
+        "uninstall" to "Desinstalar",
+        "install" to "Instalar",
+        "updates" to "Atualizações",
+        "check_updates" to "Verificar atualizações",
+        "checking_updates" to "Verificando atualizações…",
+        "up_to_date" to "Você está atualizado",
+        "update_downloading" to "Baixando atualização…",
+        "update_ready" to "Atualização pronta",
+        "no_apps" to "Nenhum app encontrado",
     )
 
     private val ja = mapOf(

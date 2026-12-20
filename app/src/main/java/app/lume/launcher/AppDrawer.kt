@@ -41,8 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -64,8 +62,7 @@ fun AppDrawer(
     visible: Boolean,
     prefs: Prefs,
     onClose: () -> Unit,
-    onOpenDemo: (DemoApp, Rect) -> Unit,
-    onOpenInstalled: (InstalledApp) -> Unit,
+    onOpenApp: (InstalledApp) -> Unit,
 ) {
     val motion = rememberMotionScale()
     BackHandler(enabled = visible) { onClose() }
@@ -76,7 +73,7 @@ fun AppDrawer(
         exit = fadeOut(tween(scaled(160, motion))) +
             slideOutVertically(tween(scaled(300, motion), easing = FastOutLinearInEasing)) { it / 3 },
     ) {
-        DrawerContent(prefs, onClose, onOpenDemo, onOpenInstalled)
+        DrawerContent(prefs, onClose, onOpenApp)
     }
 }
 
@@ -84,23 +81,17 @@ fun AppDrawer(
 private fun DrawerContent(
     prefs: Prefs,
     onClose: () -> Unit,
-    onOpenDemo: (DemoApp, Rect) -> Unit,
-    onOpenInstalled: (InstalledApp) -> Unit,
+    onOpenApp: (InstalledApp) -> Unit,
 ) {
     val s = LocalStrings.current
     val accent = LocalAccent.current
-    val installed = rememberInstalledApps()
+    val apps = AppRepository.apps
     var query by remember { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        delay(120)
-        focus.requestFocus()
-    }
 
     Box(Modifier.fillMaxSize()) {
         Wallpaper(LocalWallpaper.current, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
 
         var drag by remember { mutableStateOf(0f) }
         Column(
@@ -110,7 +101,6 @@ private fun DrawerContent(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
         ) {
-            // handle + header: drag down to close
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -138,6 +128,13 @@ private fun DrawerContent(
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        apps.size.toString(),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.4f),
                         modifier = Modifier.weight(1f),
                     )
                     Box(
@@ -171,26 +168,33 @@ private fun DrawerContent(
                             singleLine = true,
                             textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                             cursorBrush = SolidColor(accent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focus),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     if (query.isNotEmpty()) {
                         LumeIcon(
                             LIcon.CLOSE,
                             Color.White.copy(alpha = 0.6f),
-                            Modifier
-                                .size(16.dp)
-                                .pressable { query = "" }
+                            Modifier.size(16.dp).pressable {
+                                query = ""
+                                keyboard?.hide()
+                            }
                         )
                     }
                 }
                 Spacer(Modifier.height(6.dp))
             }
 
-            val demos = demoApps.filter { s.t(it.labelKey).contains(query, ignoreCase = true) }
-            val reals = installed.filter { it.label.contains(query, ignoreCase = true) }
+            val filtered = apps.filter { it.label.contains(query, ignoreCase = true) }
+            if (filtered.isEmpty()) {
+                Spacer(Modifier.height(40.dp))
+                Text(
+                    if (apps.isEmpty()) "…" else LocalStrings.current.t("no_apps"),
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 14.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (prefs.grid == 0) 4 else 5),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -198,12 +202,8 @@ private fun DrawerContent(
                 verticalArrangement = Arrangement.spacedBy(22.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(demos, key = { "demo-" + it.id }) { app ->
-                    val index = demos.indexOf(app)
-                    DrawerDemoCell(app, index, onOpenDemo)
-                }
-                items(reals, key = { "real-" + it.intent.component }) { app ->
-                    DrawerRealCell(app, demos.size + reals.indexOf(app), onOpenInstalled)
+                items(filtered, key = { it.key }) { app ->
+                    DrawerAppCell(app, filtered.indexOf(app), onOpenApp)
                 }
             }
         }
@@ -211,25 +211,7 @@ private fun DrawerContent(
 }
 
 @Composable
-private fun DrawerDemoCell(app: DemoApp, index: Int, onOpen: (DemoApp, Rect) -> Unit) {
-    val s = LocalStrings.current
-    var rect by remember { mutableStateOf(Rect.Zero) }
-    DrawerCell(index = index, label = s.t(app.labelKey), icon = { AppIcon(app, 54.dp) }, onRect = { rect = it }, onClick = { onOpen(app, rect) })
-}
-
-@Composable
-private fun DrawerRealCell(app: InstalledApp, index: Int, onOpen: (InstalledApp) -> Unit) {
-    DrawerCell(index = index, label = app.label, icon = { RealAppIcon(app, 54.dp) }, onRect = {}, onClick = { onOpen(app) })
-}
-
-@Composable
-private fun DrawerCell(
-    index: Int,
-    label: String,
-    icon: @Composable () -> Unit,
-    onRect: (Rect) -> Unit,
-    onClick: () -> Unit,
-) {
+private fun DrawerAppCell(app: InstalledApp, index: Int, onOpen: (InstalledApp) -> Unit) {
     val motion = rememberMotionScale()
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -250,15 +232,13 @@ private fun DrawerCell(
                 scaleX = sc
                 scaleY = sc
             }
-            .pressable(onClick = onClick),
+            .gesturePressable(onTap = { onOpen(app) }),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.onGloballyPositioned { c ->
-            onRect(Rect(c.positionInRoot(), Size(c.size.width.toFloat(), c.size.height.toFloat())))
-        }) { icon() }
+        RealAppIcon(app, 54.dp)
         Spacer(Modifier.height(6.dp))
         Text(
-            label,
+            app.label,
             fontSize = 11.sp,
             color = Color.White.copy(alpha = 0.85f),
             maxLines = 1,

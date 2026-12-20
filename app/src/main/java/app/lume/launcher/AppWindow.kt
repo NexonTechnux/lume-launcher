@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,18 +34,16 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-/** Something opening from an icon: a demo app or a dock shortcut. */
-sealed interface OpenTarget {
-    val bounds: Rect
-    data class Demo(val app: DemoApp, override val bounds: Rect) : OpenTarget
-    data class Quick(val app: QuickApp, override val bounds: Rect) : OpenTarget
-}
+/** The in-app screens that open like little apps. */
+enum class LumeScreen { SETTINGS, WALLPAPERS }
+
+/** Something opening from an icon, with the exact bounds it grows out of. */
+data class OpenTarget(val screen: LumeScreen, val bounds: Rect)
 
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
@@ -90,7 +87,6 @@ fun AppWindowHost(
     val rw = root.width.toFloat().coerceAtLeast(1f)
     val rh = root.height.toFloat().coerceAtLeast(1f)
     val b = target.bounds
-    val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.32f * p)))
@@ -111,51 +107,13 @@ fun AppWindowHost(
                     .fillMaxSize()
                     .graphicsLayer { alpha = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f) }
             ) {
-                when (target) {
-                    is OpenTarget.Demo -> DemoAppWindow(target.app, prefs, store, close, onReplaySetup)
-                    is OpenTarget.Quick -> QuickWindow(target.app, close)
+                when (target.screen) {
+                    LumeScreen.SETTINGS -> SettingsApp(prefs, store, onClose = close, onReplaySetup = onReplaySetup)
+                    LumeScreen.WALLPAPERS -> AppChrome(LocalStrings.current.t("wallpaper"), close) {
+                        WallpaperGallery(prefs, store, contentPadding = PaddingValues(20.dp))
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DemoAppWindow(
-    app: DemoApp,
-    prefs: Prefs,
-    store: PrefsStore,
-    onClose: () -> Unit,
-    onReplaySetup: () -> Unit,
-) {
-    when (app.kind) {
-        DemoKind.SETTINGS -> SettingsApp(prefs, store, onClose, onReplaySetup)
-        DemoKind.WALLPAPERS, DemoKind.PHOTOS -> GalleryWindow(app, prefs, store, onClose)
-        DemoKind.CLOCK -> AppChrome(LocalStrings.current.t("clock"), onClose) { ClockApp() }
-        DemoKind.GENERIC -> AppChrome(LocalStrings.current.t(app.labelKey), onClose) { GenericAppPreview(app) }
-    }
-}
-
-@Composable
-private fun GalleryWindow(app: DemoApp, prefs: Prefs, store: PrefsStore, onClose: () -> Unit) {
-    val s = LocalStrings.current
-    val title = s.t(if (app.kind == DemoKind.PHOTOS) "photos" else "wallpapers")
-    AppChrome(title, onClose) {
-        WallpaperGallery(prefs, store, contentPadding = PaddingValues(20.dp))
-    }
-}
-
-@Composable
-private fun QuickWindow(app: QuickApp, onClose: () -> Unit) {
-    val s = LocalStrings.current
-    AppChrome(s.t(app.labelKey), onClose) {
-        Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(70.dp))
-            QuickIcon(app, 92.dp)
-            Spacer(Modifier.height(18.dp))
-            Text(s.t(app.labelKey), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Spacer(Modifier.height(8.dp))
-            Text(s.t("coming_soon_body"), fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
         }
     }
 }

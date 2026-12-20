@@ -1,6 +1,7 @@
 package app.lume.launcher
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -26,6 +27,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -59,7 +63,6 @@ fun SettingsApp(
     onReplaySetup: () -> Unit,
 ) {
     val s = LocalStrings.current
-    val dark = LocalDark.current
     var sub by remember { mutableStateOf<SettingsSub?>(null) }
     var query by remember { mutableStateOf("") }
 
@@ -138,6 +141,39 @@ fun SettingsApp(
 }
 
 @Composable
+fun WallpaperGallery(
+    prefs: Prefs,
+    store: PrefsStore,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(20.dp),
+) {
+    val dark = LocalDark.current
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        itemsIndexed(wallpapers) { i, spec ->
+            Column {
+                WallpaperThumb(spec, selected = prefs.wallpaper == i, modifier = Modifier.fillMaxWidth().height(150.dp)) {
+                    store.set { it.copy(wallpaper = i) }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    spec.name,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (prefs.wallpaper == i) LocalAccent.current else muted(dark),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SearchField(query: String, onChange: (String) -> Unit) {
     val s = LocalStrings.current
     val accent = LocalAccent.current
@@ -180,7 +216,6 @@ private fun SettingsMain(
     onOpen: (SettingsSub) -> Unit,
 ) {
     val s = LocalStrings.current
-    val dark = LocalDark.current
     val keys = listOf("appearance", "wallpaper", "home_screen", "gestures", "language", "about")
     val visible = keys.filter { query.isBlank() || s.t(it).contains(query, ignoreCase = true) }
 
@@ -206,7 +241,7 @@ private fun SettingsMain(
                         )
                         "about" -> SectionRow(
                             LIcon.INFO, s.t("about"),
-                            "Lume 0.1.0 · prototype",
+                            "Lume 1.0.0",
                             onClick = { onOpen(SettingsSub.ABOUT) },
                         )
                     }
@@ -315,7 +350,6 @@ private fun WallpaperSection(prefs: Prefs, store: PrefsStore, onOpen: (SettingsS
 @Composable
 private fun HomeSection(prefs: Prefs, store: PrefsStore) {
     val s = LocalStrings.current
-    val dark = LocalDark.current
     Column {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -363,7 +397,6 @@ private fun GestureSection(prefs: Prefs, store: PrefsStore) {
 
 @Composable
 private fun LanguagePicker(prefs: Prefs, store: PrefsStore) {
-    val dark = LocalDark.current
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp),
@@ -376,11 +409,7 @@ private fun LanguagePicker(prefs: Prefs, store: PrefsStore) {
         }
         item {
             Spacer(Modifier.height(8.dp))
-            Text(
-                LocalStrings.current.t("lang_sub"),
-                fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.4f),
-            )
+            Text(LocalStrings.current.t("lang_sub"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f))
         }
     }
 }
@@ -389,6 +418,10 @@ private fun LanguagePicker(prefs: Prefs, store: PrefsStore) {
 private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit, onClose: () -> Unit) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val accent = LocalAccent.current
+    val updateState = UpdateCenter.state
+    val updateLabel = updateStatusLabel(updateState, s)
+
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp),
@@ -399,24 +432,42 @@ private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit
                 Spacer(Modifier.height(14.dp))
                 Box(
                     Modifier.size(84.dp).clip(RoundedCornerShape(26.dp)).background(
-                        Brush.linearGradient(listOf(LocalAccent.current, LocalAccent.current.copy(alpha = 0.4f)))
+                        Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.4f)))
                     ),
                     contentAlignment = Alignment.Center
                 ) { LumeIcon(LIcon.SPARKLE, Color.White, Modifier.size(38.dp)) }
                 Spacer(Modifier.height(12.dp))
                 Text("Lume", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("0.1.0-prototype", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+                Text("1.0.0", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth(), corner = 24.dp, contentPadding = PaddingValues(vertical = 6.dp)) {
-                InfoRow(s.t("version"), "0.1.0 (1)")
+                InfoRow(s.t("version"), "1.0.0 (2)")
+                Divider()
+                SectionRow(
+                    if (updateState is UpdateCenter.State.Ready) LIcon.SPARKLE else LIcon.SHIELD,
+                    s.t("updates"),
+                    updateLabel,
+                    onClick = {
+                        if (updateState is UpdateCenter.State.Ready) UpdateCenter.install(context)
+                        else UpdateCenter.checkNow(context)
+                    },
+                )
                 Divider()
                 InfoRow(s.t("license"), "GPL-3.0")
                 Divider()
-                InfoRow(s.t("source_code"), "github.com/lume-launcher")
+                SectionRow(LIcon.GLOBE, s.t("source_code"), "NexonTechnux/lume-launcher", onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/NexonTechnux/lume-launcher"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Exception) {
+                    }
+                })
                 Divider()
-                SectionRow(LIcon.SHIELD, s.t("home_setup_button"), onClick = {
+                SectionRow(LIcon.HOME, s.t("home_setup_button"), onClick = {
                     try {
                         context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                     } catch (_: Exception) {
@@ -440,6 +491,15 @@ private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit
             )
         }
     }
+}
+
+private fun updateStatusLabel(state: UpdateCenter.State, s: Strings): String = when (state) {
+    is UpdateCenter.State.Checking -> s.t("checking_updates")
+    is UpdateCenter.State.UpToDate -> s.t("up_to_date")
+    is UpdateCenter.State.Downloading -> s.t("update_downloading")
+    is UpdateCenter.State.Ready -> s.t("update_ready") + " · " + state.version
+    is UpdateCenter.State.Failed -> s.t("check_updates")
+    else -> s.t("check_updates")
 }
 
 @Composable

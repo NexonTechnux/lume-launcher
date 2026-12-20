@@ -14,3 +14,7 @@ local.properties
 # OS noise
 .DS_Store
 Thumbs.db
+
+# Signing secrets
+keystore.properties
+keystore/

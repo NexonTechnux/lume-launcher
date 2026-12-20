@@ -259,27 +259,3 @@ fun DrawScope.drawGlyph(icon: LIcon, color: Color) {
         }
     }
 }
-
-/** A demo app icon: a soft gradient squircle with a white glyph. */
-@Composable
-fun AppIcon(demo: DemoApp, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(size)) {
-        val d = this.size.minDimension
-        drawRoundRect(
-            brush = Brush.linearGradient(demo.colors, start = Offset.Zero, end = Offset(d, d)),
-            cornerRadius = CornerRadius(d * 0.30f)
-        )
-        // a faint highlight in the top-left corner
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-                start = Offset.Zero, end = Offset(d * 0.7f, d * 0.7f)
-            ),
-            cornerRadius = CornerRadius(d * 0.30f)
-        )
-        val s = d / 24f * 0.52f
-        translate(left = (d - 24f * s) / 2f, top = (d - 24f * s) / 2f) {
-            scale(s, s, pivot = Offset.Zero) { drawGlyph(demo.icon, Color.White) }
-        }
-    }
-}

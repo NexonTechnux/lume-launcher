@@ -396,7 +396,19 @@ fun MiniHomePreview(prefs: Prefs) {
             Text("Lume · prototype", fontSize = 10.sp, color = Color.White.copy(alpha = 0.6f))
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                demoApps.take(5).forEach { AppIcon(it, 30.dp) }
+                val previewApps = AppRepository.apps.take(5)
+                if (previewApps.isEmpty()) {
+                    repeat(5) {
+                        Box(
+                            Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color.White.copy(alpha = 0.25f))
+                        )
+                    }
+                } else {
+                    previewApps.forEach { RealAppIcon(it, 30.dp) }
+                }
             }
             Spacer(Modifier.height(10.dp))
             Row(

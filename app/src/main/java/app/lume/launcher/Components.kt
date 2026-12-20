@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +77,39 @@ fun Modifier.pressable(scaleDown: Float = 0.96f, onClick: () -> Unit): Modifier 
 
 private fun Modifier.graphicsLayerScale(s: Float): Modifier =
     this.graphicsLayer(scaleX = s, scaleY = s)
+
+/** Tap or long-press with a springy press-down, for icons and cells. */
+fun Modifier.gesturePressable(
+    onTap: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+    scaleDown: Float = 0.9f,
+): Modifier = composed {
+    val haptics = LocalHapticFeedback.current
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) scaleDown else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "gesturePress",
+    )
+    this
+        .graphicsLayerScale(scale)
+        .pointerInput(onTap, onLongPress) {
+            detectTapGestures(
+                onPress = {
+                    pressed = true
+                    tryAwaitRelease()
+                    pressed = false
+                },
+                onTap = { onTap() },
+                onLongPress = onLongPress?.let { action ->
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        action()
+                    }
+                },
+            )
+        }
+}
 
 /**
  * The liquid glass surface: it repaints the wallpaper under itself, blurs it,
@@ -329,7 +364,7 @@ fun SectionRow(
 }
 
 @Composable
-fun PageDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
+fun PageDots(count: Int, selected: Int, modifier: Modifier = Modifier, onLight: Boolean = false) {
     val accent = LocalAccent.current
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(count) { i ->
@@ -339,7 +374,11 @@ fun PageDots(count: Int, selected: Int, modifier: Modifier = Modifier) {
                     .height(6.dp)
                     .width(w)
                     .clip(CircleShape)
-                    .background(if (i == selected) accent else Color.White.copy(alpha = 0.45f))
+                    .background(
+                        if (i == selected) accent
+                        else if (onLight) Color.Black.copy(alpha = 0.28f)
+                        else Color.White.copy(alpha = 0.45f)
+                    )
             )
         }
     }

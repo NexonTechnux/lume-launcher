@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 enum class WallStyle {
     AURORA, DUNE, MONO, BLOOM, TIDE, ORBIT, EMBER,
     FROST, MEADOW, NOON, INK, NEBULA, SANDSTONE, GLACIER, NOIR,
+    LAGOON, ECLIPSE, LINEN, PETAL, SUMMIT,
 }
 
 /**
@@ -46,6 +47,11 @@ val wallpapers: List<WallpaperSpec> = listOf(
     WallpaperSpec("Sandstone", true, WallStyle.SANDSTONE, listOf(Color(0xFFEBD8C7), Color(0xFFD9B9A1), Color(0xFFC89A79))),
     WallpaperSpec("Glacier", false, WallStyle.GLACIER, listOf(Color(0xFF0A111E), Color(0xFF050810), Color(0xFF4D7CFF), Color(0xFF7FE0FF))),
     WallpaperSpec("Noir", false, WallStyle.NOIR, listOf(Color(0xFF000000), Color(0xFF050505))),
+    WallpaperSpec("Lagoon", false, WallStyle.LAGOON, listOf(Color(0xFF032226), Color(0xFF010708))),
+    WallpaperSpec("Eclipse", false, WallStyle.ECLIPSE, listOf(Color(0xFF0A0608), Color(0xFF030203))),
+    WallpaperSpec("Linen", true, WallStyle.LINEN, listOf(Color(0xFFF3EEE6), Color(0xFFE7DFD3))),
+    WallpaperSpec("Petal", true, WallStyle.PETAL, listOf(Color(0xFFFBEFF4), Color(0xFFF3D9E6))),
+    WallpaperSpec("Summit", true, WallStyle.SUMMIT, listOf(Color(0xFFE8EEF4), Color(0xFFC9D6E3))),
 )
 
 @Composable
@@ -201,6 +207,81 @@ fun DrawScope.drawWallpaper(spec: WallpaperSpec, w: Float = size.width, h: Float
                 topLeft = Offset(w * 0.2f, 0f), size = androidx.compose.ui.geometry.Size(w * 0.26f, h)
             )
             drawCircle(Color.White.copy(alpha = 0.5f), w * 0.004f, Offset(w * 0.33f, h * 0.3f))
+        }
+        WallStyle.LAGOON -> {
+            base(c[0], c[1], w, h)
+            blob(Color(0xFF2DD4BF).copy(alpha = 0.32f), w * 0.30f, h * 0.82f, w * 0.9f)
+            blob(Color(0xFF38BDF8).copy(alpha = 0.22f), w * 0.85f, h * 0.22f, w * 0.7f)
+            for (i in 0..2) {
+                val y = h * (0.50f + i * 0.06f)
+                val line = Path().apply {
+                    moveTo(0f, y)
+                    cubicTo(w * 0.3f, y - h * 0.025f, w * 0.6f, y + h * 0.025f, w, y - h * 0.01f)
+                }
+                drawPath(line, Color.White.copy(alpha = 0.055f), style = Stroke(width = 1.3f))
+            }
+            drawCircle(Color(0xFFD8F6F2).copy(alpha = 0.75f), w * 0.03f, Offset(w * 0.18f, h * 0.20f))
+        }
+        WallStyle.ECLIPSE -> {
+            base(c[0], c[1], w, h)
+            blob(Color(0xFFFF8A5C).copy(alpha = 0.38f), w * 0.5f, h * 0.42f, w * 0.6f)
+            drawCircle(Color(0xFF070409), w * 0.24f, Offset(w * 0.5f, h * 0.42f))
+            drawCircle(Color(0xFFFFB38A).copy(alpha = 0.55f), w * 0.255f, Offset(w * 0.5f, h * 0.42f), style = Stroke(width = 1.5f))
+            blob(Color(0xFFFF6B3D).copy(alpha = 0.16f), w * 0.5f, h * 0.86f, w * 0.7f)
+        }
+        WallStyle.LINEN -> {
+            base(c[0], c[1], w, h)
+            blob(Color.White.copy(alpha = 0.6f), w * 0.2f, h * 0.1f, w * 0.8f)
+            var x = 0f
+            while (x < w) {
+                drawLine(Color(0xFFD8CEBF).copy(alpha = 0.22f), Offset(x, 0f), Offset(x, h), 1f)
+                x += w * 0.055f
+            }
+            var y = 0f
+            while (y < h) {
+                drawLine(Color(0xFFD8CEBF).copy(alpha = 0.13f), Offset(0f, y), Offset(w, y), 1f)
+                y += h * 0.055f
+            }
+            blob(Color(0xFFFFFBF5).copy(alpha = 0.5f), w * 0.85f, h * 0.9f, w * 0.7f)
+        }
+        WallStyle.PETAL -> {
+            base(c[0], c[1], w, h)
+            blob(Color(0xFFF7B8D0).copy(alpha = 0.55f), w * 0.22f, h * 0.78f, w * 0.9f)
+            blob(Color(0xFFC9B8F5).copy(alpha = 0.35f), w * 0.88f, h * 0.18f, w * 0.75f)
+            blob(Color.White.copy(alpha = 0.7f), w * 0.5f, h * 0.02f, w * 0.9f)
+        }
+        WallStyle.SUMMIT -> {
+            base(c[0], c[1], w, h)
+            blob(Color.White.copy(alpha = 0.5f), w * 0.5f, h * 0.12f, w * 0.8f)
+            val back = Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h * 0.66f)
+                lineTo(w * 0.28f, h * 0.42f)
+                lineTo(w * 0.5f, h * 0.62f)
+                lineTo(w * 0.72f, h * 0.38f)
+                lineTo(w, h * 0.6f)
+                lineTo(w, h)
+                close()
+            }
+            drawPath(back, Color(0xFFA9BCCF))
+            val front = Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, h * 0.8f)
+                lineTo(w * 0.22f, h * 0.66f)
+                lineTo(w * 0.45f, h * 0.8f)
+                lineTo(w * 0.68f, h * 0.62f)
+                lineTo(w, h * 0.82f)
+                lineTo(w, h)
+                close()
+            }
+            drawPath(front, Color(0xFF6B8299))
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color(0xFFE8EEF4).copy(alpha = 0.75f)),
+                    startY = h * 0.72f, endY = h
+                ),
+                topLeft = Offset(0f, h * 0.72f), size = androidx.compose.ui.geometry.Size(w, h * 0.28f)
+            )
         }
     }
 }

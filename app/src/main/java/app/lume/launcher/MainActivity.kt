@@ -1,7 +1,10 @@
 package app.lume.launcher
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -18,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -29,10 +33,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var store: PrefsStore
     private var homeRequests by mutableIntStateOf(0)
 
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            AppRepository.refresh(this@MainActivity)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         store = PrefsStore(this)
+        AppRepository.ensure(this)
+        UpdateCenter.checkInBackground(this)
         setContent {
             val prefs = store.value
             LumeTheme(prefs) {
@@ -58,6 +70,10 @@ class MainActivity : ComponentActivity() {
                         wallpapers[prefs.wallpaper.coerceIn(0, wallpapers.lastIndex)].light
                     controller.isAppearanceLightStatusBars = lightIcons
                     controller.isAppearanceLightNavigationBars = lightIcons
+                    // The starting window already wears the wallpaper's own
+                    // colors, so coming back from an app never flashes the
+                    // system background first.
+                    syncWindowBackground(wallpapers[prefs.wallpaper.coerceIn(0, wallpapers.lastIndex)])
                 }
 
                 CompositionLocalProvider(LocalWallSize provides rootSize) {
@@ -71,8 +87,9 @@ class MainActivity : ComponentActivity() {
                         } else {
                             HomeScreen(
                                 prefs = prefs,
-                                onOpenDemo = { app, rect -> opened = OpenTarget.Demo(app, rect) },
-                                onOpenQuick = { q, rect -> opened = OpenTarget.Quick(q, rect) },
+                                drawerOpen = drawer,
+                                onOpenApp = { app -> launchIntent(context, app.launchIntent()) },
+                                onOpenScreen = { screen, rect -> opened = OpenTarget(screen, rect) },
                                 onOpenDrawer = { drawer = true },
                                 onLock = {
                                     val service = LockService.instance
@@ -90,11 +107,7 @@ class MainActivity : ComponentActivity() {
                                 visible = drawer,
                                 prefs = prefs,
                                 onClose = { drawer = false },
-                                onOpenDemo = { app, rect ->
-                                    drawer = false
-                                    opened = OpenTarget.Demo(app, rect)
-                                },
-                                onOpenInstalled = { app -> launch(context, app.intent) },
+                                onOpenApp = { app -> launchIntent(context, app.launchIntent()) },
                             )
                             AppWindowHost(
                                 target = opened,
@@ -110,8 +123,53 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Fresh app list without dropping what is already on screen.
+        AppRepository.ensure(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        try {
+            registerReceiver(
+                packageReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_PACKAGE_ADDED)
+                    addAction(Intent.ACTION_PACKAGE_REMOVED)
+                    addAction(Intent.ACTION_PACKAGE_CHANGED)
+                    addDataScheme("package")
+                },
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onStop() {
+        try {
+            unregisterReceiver(packageReceiver)
+        } catch (_: Exception) {
+        }
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) homeRequests++
+    }
+
+    private var windowBackground: Pair<Int, Int>? = null
+
+    /** Keeps the pre-draw window in the wallpaper's colors. */
+    private fun syncWindowBackground(spec: WallpaperSpec) {
+        val colors = spec.colors[0].toArgb() to spec.colors[1].toArgb()
+        if (windowBackground == colors) return
+        windowBackground = colors
+        window.setBackgroundDrawable(
+            android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(colors.first, colors.second),
+            )
+        )
     }
 }
