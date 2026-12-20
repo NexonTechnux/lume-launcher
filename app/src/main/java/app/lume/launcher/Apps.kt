@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.Collator
 import java.util.Locale
+import kotlinx.coroutines.withContext
 
 /** A launchable app on the phone. */
 data class InstalledApp(
@@ -130,23 +132,56 @@ object AppRepository {
     }
 }
 
-/** Icons are decoded on demand and kept in a small LRU cache. */
+/** Icons: memory first, then a small disk cache, so nothing blinks empty. */
 object AppIconCache {
 
-    private val cache = LruCache<String, ImageBitmap>(220)
+    private const val PX = 192
+    private val memory = LruCache<String, ImageBitmap>(240)
 
-    fun get(context: Context, app: InstalledApp, sizePx: Int): ImageBitmap? {
-        val key = app.key + "@" + sizePx
-        cache.get(key)?.let { return it }
-        val bitmap = try {
-            val pm = context.packageManager
-            val drawable = pm.getActivityIcon(ComponentName(app.packageName, app.activityName))
-            drawable.toImageBitmap(sizePx)
+    private fun key(app: InstalledApp) = app.key.replace('/', '_')
+
+    fun invalidate() {
+        memory.evictAll()
+    }
+
+    fun cached(context: Context, app: InstalledApp): ImageBitmap? {
+        val key = key(app)
+        memory.get(key)?.let { return it }
+        val file = java.io.File(context.cacheDir, "icons/$key.png")
+        if (!file.isFile) return null
+        return try {
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+                ?.asImageBitmap()
+                ?.also { memory.put(key, it) }
         } catch (_: Exception) {
             null
         }
-        if (bitmap != null) cache.put(key, bitmap)
+    }
+
+    fun load(context: Context, app: InstalledApp): ImageBitmap? {
+        cached(context, app)?.let { return it }
+        val bitmap = try {
+            val drawable = context.packageManager.getActivityIcon(
+                ComponentName(app.packageName, app.activityName)
+            )
+            drawable.toImageBitmap(PX)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        memory.put(key(app), bitmap)
+        try {
+            val dir = java.io.File(context.cacheDir, "icons").apply { mkdirs() }
+            java.io.FileOutputStream(java.io.File(dir, key(app) + ".png")).use { out ->
+                bitmap.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } catch (_: Exception) {
+        }
         return bitmap
+    }
+
+    /** Warms the whole list, so pages are full the moment they appear. */
+    fun preload(context: Context, apps: List<InstalledApp>) {
+        apps.forEach { load(context, it) }
     }
 }
 
@@ -161,15 +196,20 @@ internal fun Drawable.toImageBitmap(size: Int): ImageBitmap? = try {
 }
 
 @Composable
-fun rememberAppIcon(app: InstalledApp, size: Dp): ImageBitmap? {
+fun rememberAppIcon(app: InstalledApp): ImageBitmap? {
     val context = LocalContext.current
-    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
-    return remember(app, px) { AppIconCache.get(context, app, px) }
+    var icon by remember(app) { mutableStateOf(AppIconCache.cached(context, app)) }
+    LaunchedEffect(app) {
+        if (icon == null) {
+            icon = withContext(kotlinx.coroutines.Dispatchers.IO) { AppIconCache.load(context, app) }
+        }
+    }
+    return icon
 }
 
 @Composable
 fun RealAppIcon(app: InstalledApp, size: Dp, modifier: Modifier = Modifier) {
-    val icon = rememberAppIcon(app, size)
+    val icon = rememberAppIcon(app)
     val shape = RoundedCornerShape(size * 0.26f)
     if (icon != null) {
         Image(

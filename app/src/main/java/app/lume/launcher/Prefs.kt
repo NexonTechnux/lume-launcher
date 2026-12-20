@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.Locale
 
-/** Everything the prototype remembers between launches. */
+/** Everything the launcher remembers between launches. */
 data class Prefs(
     val language: String = "en",
     val wallpaper: Int = 0,
@@ -20,6 +20,14 @@ data class Prefs(
     val swipeUp: Boolean = true,
     val doubleTap: Boolean = false,
     val glass: Float = 0.7f,
+    val themeStyle: Int = 0,
+    val searchEngine: Int = 0,
+    val aiProvider: String = "",
+    val aiKeys: String = "{}",
+    val aiModel: String = "",
+    val homeItems: String = "",
+    val folders: String = "",
+    val lastVersion: String = "",
 )
 
 class PrefsStore(context: Context) {
@@ -47,6 +55,14 @@ class PrefsStore(context: Context) {
             swipeUp = sp.getBoolean("swipeUp", true),
             doubleTap = sp.getBoolean("doubleTap", false),
             glass = sp.getFloat("glass", 0.7f),
+            themeStyle = sp.getInt("themeStyle", 0),
+            searchEngine = sp.getInt("searchEngine", 0),
+            aiProvider = sp.getString("aiProvider", "") ?: "",
+            aiKeys = sp.getString("aiKeys", "{}") ?: "{}",
+            aiModel = sp.getString("aiModel", "") ?: "",
+            homeItems = sp.getString("homeItems", "") ?: "",
+            folders = sp.getString("folders", "") ?: "",
+            lastVersion = sp.getString("lastVersion", "") ?: "",
         )
     }
 
@@ -66,6 +82,14 @@ class PrefsStore(context: Context) {
             .putBoolean("swipeUp", next.swipeUp)
             .putBoolean("doubleTap", next.doubleTap)
             .putFloat("glass", next.glass)
+            .putInt("themeStyle", next.themeStyle)
+            .putInt("searchEngine", next.searchEngine)
+            .putString("aiProvider", next.aiProvider)
+            .putString("aiKeys", next.aiKeys)
+            .putString("aiModel", next.aiModel)
+            .putString("homeItems", next.homeItems)
+            .putString("folders", next.folders)
+            .putString("lastVersion", next.lastVersion)
             .apply()
     }
 

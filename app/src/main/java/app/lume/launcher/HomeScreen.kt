@@ -1,7 +1,8 @@
 package app.lume.launcher
 
-import android.content.Context
+import android.app.WallpaperManager
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -24,8 +25,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,22 +40,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,26 +73,34 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
     prefs: Prefs,
+    store: PrefsStore,
     drawerOpen: Boolean,
     onOpenApp: (InstalledApp) -> Unit,
     onOpenScreen: (LumeScreen, Rect) -> Unit,
@@ -92,16 +112,124 @@ fun HomeScreen(
     val darkText = wall.light
     val context = LocalContext.current
     val apps = AppRepository.apps
+    val byPkg = remember(apps) { apps.associateBy { it.packageName } }
     val motion = rememberMotionScale()
     val columns = if (prefs.grid == 0) 4 else 5
-    val perPage = columns * 5
-    val pages = ((apps.size + perPage - 1) / perPage).coerceAtLeast(1)
+    val perPage = columns * 4
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val homeData = remember(apps, prefs.homeItems, prefs.folders) {
+        HomeLayout.resolve(context, apps, prefs.folders, prefs.homeItems)
+    }
+    val pages = ((homeData.items.size + perPage - 1) / perPage).coerceAtLeast(1)
     val pager = rememberPagerState { pages }
     val dock = rememberDockApps()
-    var menuApp by remember { mutableStateOf<InstalledApp?>(null) }
 
+    var folderOpen by remember { mutableStateOf<FolderSpec?>(null) }
+    var naming by remember { mutableStateOf(false) }
+    var nameHint by remember { mutableStateOf(false) }
+    BackHandler(enabled = folderOpen != null) {
+        folderOpen = null
+        nameHint = false
+    }
+
+    // Drag & drop state
+    val bounds = remember { mutableStateMapOf<String, Rect>() }
+    var dragged by remember { mutableStateOf<InstalledApp?>(null) }
+    var pointer by remember { mutableStateOf(Offset.Zero) }
+    var hover by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(homeData.needsSave, apps) {
+        if (apps.isNotEmpty() && homeData.needsSave) {
+            store.set {
+                it.copy(
+                    homeItems = HomeLayout.encodeItems(homeData.items),
+                    folders = HomeLayout.encodeFolders(homeData.folders),
+                )
+            }
+        }
+    }
     LaunchedEffect(pages) {
         if (pager.currentPage > pages - 1) pager.scrollToPage(pages - 1)
+    }
+
+    fun persist(items: List<String>, folders: List<FolderSpec>) {
+        store.set {
+            it.copy(
+                homeItems = HomeLayout.encodeItems(items),
+                folders = HomeLayout.encodeFolders(folders),
+            )
+        }
+    }
+
+    fun targetAt(pos: Offset, exclude: String?): String? =
+        bounds.entries.firstOrNull { (key, rect) ->
+            key != exclude && key != HomeLayout.LUME_AI && rect.contains(pos)
+        }?.key
+
+    fun drop() {
+        val app = dragged
+        val target = hover
+        dragged = null
+        hover = null
+        if (app == null || target == null) return
+        val draggedEntry = "app:${app.packageName}"
+        if (draggedEntry == target) return
+        val folders = homeData.folders.toMutableList()
+        var items = homeData.items.toMutableList()
+        when {
+            target.startsWith("folder:") -> {
+                val id = target.removePrefix("folder:")
+                val index = folders.indexOfFirst { it.id == id }
+                if (index < 0) return
+                val folder = folders[index]
+                if (folder.apps.contains(app.packageName)) return
+                folders[index] = folder.copy(apps = folder.apps + app.packageName)
+                items = items.filterNot { it == draggedEntry }.toMutableList()
+                persist(items, folders)
+            }
+            target.startsWith("app:") -> {
+                val targetPkg = target.removePrefix("app:")
+                if (targetPkg == app.packageName) return
+                val id = HomeLayout.newFolderId()
+                folders.add(FolderSpec(id, s.t("folder"), listOf(targetPkg, app.packageName)))
+                items = items.map { if (it == target) "folder:$id" else it }
+                    .filterNot { it == draggedEntry }
+                    .toMutableList()
+                persist(items, folders)
+                folderOpen = folders.first { it.id == id }
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+        }
+    }
+
+    fun renameWithAi(folder: FolderSpec) {
+        val config = AiConfigStore.read(prefs)
+        if (config == null) {
+            nameHint = true
+            return
+        }
+        nameHint = false
+        naming = true
+        scope.launch {
+            try {
+                val labels = folder.apps.mapNotNull { pkg -> byPkg[pkg]?.label }
+                val name = AiClient.suggestFolderName(config, labels)
+                val newId = if (folder.auto.isNotEmpty()) HomeLayout.newFolderId() else folder.id
+                val folders = homeData.folders.map {
+                    if (it.id == folder.id) it.copy(id = newId, name = name, auto = "") else it
+                }
+                val items = homeData.items.map {
+                    if (it == "folder:${folder.id}") "folder:$newId" else it
+                }
+                persist(items, folders)
+                folderOpen = folders.firstOrNull { it.id == newId }
+            } catch (_: Exception) {
+                nameHint = true
+            } finally {
+                naming = false
+            }
+        }
     }
 
     val homeScale by animateFloatAsState(
@@ -109,14 +237,10 @@ fun HomeScreen(
         spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
         label = "homeScale",
     )
-    val homeAlpha by animateFloatAsState(
-        if (drawerOpen) 0.45f else 1f,
-        tween(scaled(260, motion)),
-        label = "homeAlpha",
-    )
+    val homeAlpha by animateFloatAsState(if (drawerOpen) 0.45f else 1f, tween(scaled(260, motion)), label = "homeAlpha")
 
     Box(Modifier.fillMaxSize()) {
-        AnimatedWallpaper(wall, parallax = pager.currentPageOffsetFraction)
+        AnimatedWallpaper(wall, parallax = { pager.currentPageOffsetFraction })
 
         var drag by remember { mutableStateOf(0f) }
         Box(
@@ -166,15 +290,35 @@ fun HomeScreen(
                     beyondViewportPageCount = 1,
                 ) { page ->
                     HomePage(
-                        apps = apps,
+                        allItems = homeData.items,
+                        folders = homeData.folders,
+                        byPkg = byPkg,
                         page = page,
                         pager = pager,
                         columns = columns,
                         perPage = perPage,
                         showLabels = prefs.labels,
                         darkText = darkText,
-                        onOpen = onOpenApp,
-                        onLongPress = { app -> menuApp = app },
+                        bounds = bounds,
+                        hover = hover,
+                        draggedKey = dragged?.let { "app:${it.packageName}" },
+                        onApp = onOpenApp,
+                        onFolder = { folderOpen = it },
+                        onLumeAi = { onOpenScreen(LumeScreen.LUME_AI, Rect.Zero) },
+                        onDragStart = { app, local ->
+                            bounds["app:${app.packageName}"]?.let { b ->
+                                dragged = app
+                                pointer = b.topLeft + local
+                                hover = null
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onDragBy = { amount ->
+                            pointer += amount
+                            hover = targetAt(pointer, exclude = dragged?.let { "app:${it.packageName}" })
+                        },
+                        onDrop = { drop() },
+                        onCancel = { dragged = null; hover = null },
                     )
                 }
                 if (pages > 1) {
@@ -190,7 +334,59 @@ fun HomeScreen(
             }
         }
 
-        AppMenuHost(menuApp) { menuApp = null }
+        // The icon following the finger
+        val dragApp = dragged
+        if (dragApp != null) {
+            Box(
+                Modifier
+                    .offset {
+                        IntOffset(
+                            (pointer.x - 34.dp.toPx()).roundToInt(),
+                            (pointer.y - 34.dp.toPx()).roundToInt(),
+                        )
+                    }
+                    .zIndex(10f)
+                    .graphicsLayer {
+                        scaleX = 1.15f
+                        scaleY = 1.15f
+                        alpha = 0.95f
+                    }
+            ) {
+                RealAppIcon(dragApp, 64.dp)
+            }
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 70.dp)
+            ) {
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LumeIcon(LIcon.GESTURE, Color.White, Modifier.size(14.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(s.t("drag_hint"), fontSize = 11.5.sp, color = Color.White)
+                }
+            }
+        }
+
+        FolderHost(
+            folder = folderOpen,
+            byPkg = byPkg,
+            naming = naming,
+            nameHint = nameHint,
+            onOpen = { app ->
+                folderOpen = null
+                nameHint = false
+                onOpenApp(app)
+            },
+            onClose = { folderOpen = null; nameHint = false },
+            onRenameAi = { folder -> renameWithAi(folder) },
+        )
     }
 }
 
@@ -316,25 +512,36 @@ private fun SearchPill(darkText: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun HomePage(
-    apps: List<InstalledApp>,
+    allItems: List<String>,
+    folders: List<FolderSpec>,
+    byPkg: Map<String, InstalledApp>,
     page: Int,
     pager: PagerState,
     columns: Int,
     perPage: Int,
     showLabels: Boolean,
     darkText: Boolean,
-    onOpen: (InstalledApp) -> Unit,
-    onLongPress: (InstalledApp) -> Unit,
+    bounds: MutableMap<String, Rect>,
+    hover: String?,
+    draggedKey: String?,
+    onApp: (InstalledApp) -> Unit,
+    onFolder: (FolderSpec) -> Unit,
+    onLumeAi: () -> Unit,
+    onDragStart: (InstalledApp, Offset) -> Unit,
+    onDragBy: (Offset) -> Unit,
+    onDrop: () -> Unit,
+    onCancel: () -> Unit,
 ) {
-    val pageApps = apps.drop(page * perPage).take(perPage)
-    val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+    val pageItems = allItems.drop(page * perPage).take(perPage)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val rowHeight = maxHeight / 5
-        val iconSize = (rowHeight - 24.dp).coerceIn(34.dp, 58.dp)
+        val rowHeight = maxHeight / 4
+        val iconSize = (rowHeight - 26.dp).coerceIn(40.dp, 58.dp)
         Column(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    // Read the pager state inside the layer: no recomposition per frame.
+                    val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
                     translationX = -offset * size.width * 0.3f
                     alpha = (1f - abs(offset) * 0.55f).coerceIn(0f, 1f)
                     val sc = 1f - abs(offset) * 0.07f
@@ -342,18 +549,29 @@ private fun HomePage(
                     scaleY = sc
                 }
         ) {
-            pageApps.chunked(columns).forEachIndexed { rowIndex, row ->
+            pageItems.chunked(columns).forEachIndexed { rowIndex, row ->
                 Row(Modifier.fillMaxWidth().height(rowHeight), verticalAlignment = Alignment.CenterVertically) {
-                    row.forEachIndexed { colIndex, app ->
-                        HomeAppCell(
-                            app = app,
-                            index = rowIndex * columns + colIndex,
+                    row.forEachIndexed { colIndex, entry ->
+                        val index = rowIndex * columns + colIndex
+                        HomeCell(
+                            entry = entry,
+                            index = index,
                             iconSize = iconSize,
                             showLabel = showLabels,
                             darkText = darkText,
+                            folder = folders.firstOrNull { "folder:${it.id}" == entry },
+                            app = entry.removePrefix("app:").takeIf { entry.startsWith("app:") }?.let { byPkg[it] },
+                            byPkg = byPkg,
+                            hovered = hover == entry,
                             modifier = Modifier.weight(1f),
-                            onOpen = onOpen,
-                            onLongPress = onLongPress,
+                            onApp = onApp,
+                            onFolder = onFolder,
+                            onLumeAi = onLumeAi,
+                            onBounds = { rect -> bounds[entry] = rect },
+                            onDragStart = onDragStart,
+                            onDragBy = onDragBy,
+                            onDrop = onDrop,
+                            onCancel = onCancel,
                         )
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -364,15 +582,25 @@ private fun HomePage(
 }
 
 @Composable
-private fun HomeAppCell(
-    app: InstalledApp,
+private fun HomeCell(
+    entry: String,
     index: Int,
     iconSize: Dp,
     showLabel: Boolean,
     darkText: Boolean,
+    folder: FolderSpec?,
+    app: InstalledApp?,
+    byPkg: Map<String, InstalledApp>,
+    hovered: Boolean,
     modifier: Modifier = Modifier,
-    onOpen: (InstalledApp) -> Unit,
-    onLongPress: (InstalledApp) -> Unit,
+    onApp: (InstalledApp) -> Unit,
+    onFolder: (FolderSpec) -> Unit,
+    onLumeAi: () -> Unit,
+    onBounds: (Rect) -> Unit,
+    onDragStart: (InstalledApp, Offset) -> Unit,
+    onDragBy: (Offset) -> Unit,
+    onDrop: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     val motion = rememberMotionScale()
     var shown by remember { mutableStateOf(false) }
@@ -385,15 +613,25 @@ private fun HomeAppCell(
         spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
         label = "cell",
     )
+    val hoverScale by animateFloatAsState(if (hovered) 1.1f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "hover")
+    val label = when {
+        entry == HomeLayout.LUME_AI -> "LumeAI"
+        folder != null -> HomeLayout.folderName(folder, LocalStrings.current)
+        app != null -> app.label
+        else -> ""
+    }
     var rect by remember { mutableStateOf(Rect.Zero) }
+    var lastDragEnd by remember { mutableStateOf(0L) }
+
     Column(
-        modifier.graphicsLayer {
-            alpha = p
-            translationY = (1f - p) * 34f
-            val sc = 0.86f + 0.14f * p
-            scaleX = sc
-            scaleY = sc
-        },
+        modifier
+            .graphicsLayer {
+                alpha = p
+                translationY = (1f - p) * 34f
+                val sc = (0.86f + 0.14f * p) * hoverScale
+                scaleX = sc
+                scaleY = sc
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -401,20 +639,250 @@ private fun HomeAppCell(
             Modifier
                 .onGloballyPositioned { c ->
                     rect = Rect(c.positionInRoot(), Size(c.size.width.toFloat(), c.size.height.toFloat()))
+                    onBounds(rect)
                 }
-                .gesturePressable(
-                    onTap = { onOpen(app) },
-                    onLongPress = { onLongPress(app) },
+                .then(
+                    if (app != null) {
+                        Modifier.pointerInput(app) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { local -> onDragStart(app, local) },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    onDragBy(amount)
+                                },
+                                onDragEnd = {
+                                    lastDragEnd = System.currentTimeMillis()
+                                    onDrop()
+                                },
+                                onDragCancel = {
+                                    lastDragEnd = System.currentTimeMillis()
+                                    onCancel()
+                                },
+                            )
+                        }.pointerInput(app) {
+                            detectTapGestures(onTap = {
+                                // A long-press drag must not also open the app.
+                                if (System.currentTimeMillis() - lastDragEnd > 350) onApp(app)
+                            })
+                        }
+                    } else {
+                        Modifier.pressable(scaleDown = 0.88f) {
+                            when {
+                                folder != null -> onFolder(folder)
+                                entry == HomeLayout.LUME_AI -> onLumeAi()
+                            }
+                        }
+                    }
+                )
+                .then(
+                    if (hovered) Modifier.border(2.dp, LocalAccent.current, RoundedCornerShape(20.dp))
+                    else Modifier
                 )
         ) {
-            RealAppIcon(app, iconSize)
+            when {
+                entry == HomeLayout.LUME_AI -> LumeAiIcon(iconSize)
+                folder != null -> FolderIcon(folder, byPkg, iconSize)
+                app != null -> RealAppIcon(app, iconSize)
+            }
         }
         if (showLabel) {
             Spacer(Modifier.height(5.dp))
-            AppLabel(app.label, darkText, Modifier.fillMaxWidth())
+            AppLabel(label, darkText, Modifier.fillMaxWidth())
         }
     }
 }
+
+@Composable
+fun LumeAiIcon(size: Dp) {
+    val accent = LocalAccent.current
+    Canvas(Modifier.size(size)) {
+        val d = this.size.minDimension
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(accent, Color(0xFF8B5CF6)),
+                start = Offset.Zero,
+                end = Offset(d, d),
+            ),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(d * 0.30f),
+        )
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                start = Offset.Zero,
+                end = Offset(d * 0.7f, d * 0.7f),
+            ),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(d * 0.30f),
+        )
+        val sc = d / 24f * 0.52f
+        translate(left = (d - 24f * sc) / 2f, top = (d - 24f * sc) / 2f) {
+            scale(sc, sc, pivot = Offset.Zero) {
+                drawGlyph(LIcon.SPARKLE, Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun FolderIcon(folder: FolderSpec, byPkg: Map<String, InstalledApp>, size: Dp) {
+    val members = folder.apps.mapNotNull { byPkg[it] }.take(4)
+    val shape = RoundedCornerShape(size * 0.30f)
+    Box(
+        Modifier
+            .size(size)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.16f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(size * 0.11f),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            members.size == 1 -> RealAppIcon(members[0], size * 0.78f)
+            members.isEmpty() -> LumeIcon(LIcon.GRID, Color.White.copy(alpha = 0.6f), Modifier.size(size * 0.4f))
+            else -> {
+                val mini = size * 0.35f
+                Column(verticalArrangement = Arrangement.spacedBy(size * 0.06f)) {
+                    members.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(size * 0.06f)) {
+                            row.forEach { RealAppIcon(it, mini) }
+                            repeat(2 - row.size) {
+                                Box(Modifier.size(mini).clip(RoundedCornerShape(mini * 0.3f)).background(Color.White.copy(alpha = 0.10f)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderHost(
+    folder: FolderSpec?,
+    byPkg: Map<String, InstalledApp>,
+    naming: Boolean,
+    nameHint: Boolean,
+    onOpen: (InstalledApp) -> Unit,
+    onClose: () -> Unit,
+    onRenameAi: (FolderSpec) -> Unit,
+) {
+    var held by remember { mutableStateOf<FolderSpec?>(null) }
+    LaunchedEffect(folder) { if (folder != null) held = folder }
+    AnimatedVisibility(
+        visible = folder != null,
+        enter = fadeIn(tween(180)) + scaleIn(tween(320), initialScale = 0.9f),
+        exit = fadeOut(tween(140)) + scaleOut(tween(220), targetScale = 0.94f),
+    ) {
+        val shown = held ?: return@AnimatedVisibility
+        val s = LocalStrings.current
+        val dark = LocalDark.current
+        val accent = LocalAccent.current
+        val members = shown.apps.mapNotNull { byPkg[it] }
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onClose() }
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 24.dp)
+                    .fillMaxWidth()
+            ) {
+                GlassCard(Modifier.fillMaxWidth(), corner = 32.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FolderIcon(shown, byPkg, 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                HomeLayout.folderName(shown, s),
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = fg(dark),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "${members.size} app",
+                                fontSize = 12.sp,
+                                color = muted(dark),
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.16f))
+                                .pressable(scaleDown = 0.9f) { onRenameAi(shown) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (naming) {
+                                SmallSpinner()
+                            } else {
+                                LumeIcon(LIcon.SPARKLE, accent, Modifier.size(18.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = if (dark) 0.10f else 0.5f))
+                                .pressable(scaleDown = 0.9f, onClick = onClose),
+                            contentAlignment = Alignment.Center,
+                        ) { LumeIcon(LIcon.CLOSE, fg(dark), Modifier.size(16.dp)) }
+                    }
+                    if (nameHint) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(s.t("ai_not_configured"), fontSize = 11.5.sp, color = muted(dark))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        Modifier
+                            .heightInMax()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        members.chunked(4).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                row.forEach { member ->
+                                    Column(
+                                        Modifier.weight(1f).pressable(scaleDown = 0.9f) { onOpen(member) },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        RealAppIcon(member, 48.dp)
+                                        Spacer(Modifier.height(5.dp))
+                                        Text(
+                                            member.label,
+                                            fontSize = 10.5.sp,
+                                            color = fg(dark),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        s.t("name_with_ai") + " ✦",
+                        fontSize = 10.5.sp,
+                        color = muted(dark).copy(alpha = 0.7f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.heightInMax(): Modifier = this.heightIn(max = 360.dp)
 
 @Composable
 private fun Dock(entries: List<DockEntry>, darkText: Boolean, drawerOpen: Boolean) {
@@ -445,9 +913,7 @@ private fun Dock(entries: List<DockEntry>, darkText: Boolean, drawerOpen: Boolea
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        entries.forEachIndexed { index, entry ->
-            DockIcon(entry, index)
-        }
+        entries.forEachIndexed { index, entry -> DockIcon(entry, index) }
     }
 }
 
@@ -481,7 +947,7 @@ private fun DockIcon(entry: DockEntry, index: Int) {
                 entry.icon,
                 contentDescription = entry.label,
                 modifier = Modifier.size(52.dp).clip(shape),
-                contentScale = ContentScale.Fit,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             )
         } else {
             Box(
@@ -515,7 +981,7 @@ fun UpdateBanner() {
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            when (val st = state) {
+            when (state) {
                 is UpdateCenter.State.Ready -> {
                     LumeIcon(LIcon.CHECK, LocalAccent.current, Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
@@ -555,14 +1021,17 @@ fun SmallSpinner(modifier: Modifier = Modifier) {
             accent, angle, 270f, false,
             topLeft = Offset(1f, 1f),
             size = Size(size.width - 2f, size.height - 2f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 2f * density,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            ),
         )
     }
 }
 
 /** The wallpaper, slowly breathing - and drifting a little with the pages. */
 @Composable
-fun AnimatedWallpaper(spec: WallpaperSpec, modifier: Modifier = Modifier, parallax: Float = 0f) {
+fun AnimatedWallpaper(spec: WallpaperSpec, modifier: Modifier = Modifier, parallax: () -> Float = { 0f }) {
     val motion = rememberMotionScale()
     val transition = rememberInfiniteTransition(label = "wall")
     val drift by transition.animateFloat(
@@ -583,7 +1052,7 @@ fun AnimatedWallpaper(spec: WallpaperSpec, modifier: Modifier = Modifier, parall
                     val sc = 1.06f
                     scaleX = sc
                     scaleY = sc
-                    translationX = (drift - 0.5f) * 36f - parallax * 60f
+                    translationX = (drift - 0.5f) * 36f - parallax() * 60f
                     translationY = (drift - 0.5f) * 26f
                 }
         )

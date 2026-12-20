@@ -5,8 +5,10 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,11 +20,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +84,7 @@ private const val SETUP_STEPS = 5
 @Composable
 fun SetupFlow(prefs: Prefs, store: PrefsStore, onDone: () -> Unit) {
     var step by remember { mutableStateOf(0) }
+    BackHandler(enabled = step > 0) { step-- }
     val wall = LocalWallpaper.current
     Box(Modifier.fillMaxSize()) {
         AnimatedWallpaper(wall)
@@ -166,21 +172,177 @@ private fun SetupSub(text: String) {
 @Composable
 private fun WelcomeStep(onNext: () -> Unit) {
     val s = LocalStrings.current
+    var lumeShown by remember { mutableStateOf(false) }
+    var zoomed by remember { mutableStateOf(false) }
+    var showText by remember { mutableStateOf(false) }
+    val zoom = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(Unit) {
+        delay(800)
+        lumeShown = true
+        delay(1700)
+        zoom.animateTo(7f, tween(1100, easing = FastOutSlowInEasing))
+        zoomed = true
+        showText = true
+    }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        LumeOrb(132.dp)
-        Spacer(Modifier.height(28.dp))
-        Text("Lume", fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-2).sp)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            s.t("tagline"),
-            fontSize = 16.sp,
-            color = Color.White.copy(alpha = 0.65f),
-            textAlign = TextAlign.Center,
-        )
+        Box(Modifier.fillMaxWidth().height(420.dp), contentAlignment = Alignment.Center) {
+            if (!zoomed) {
+                PhoneMock(
+                    lume = lumeShown,
+                    modifier = Modifier
+                        .size(198.dp, 380.dp)
+                        .graphicsLayer {
+                            scaleX = zoom.value
+                            scaleY = zoom.value
+                            alpha = (1f - (zoom.value - 1f) / 6f).coerceIn(0f, 1f)
+                        },
+                )
+            } else {
+                LumeOrb(120.dp)
+            }
+        }
+        AnimatedVisibility(
+            showText,
+            enter = fadeIn(tween(500)) + slideInVertically(tween(500)) { it / 3 },
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Lume", fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-2).sp)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    s.t("tagline"),
+                    fontSize = 16.sp,
+                    color = Color.White.copy(alpha = 0.65f),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         Spacer(Modifier.weight(1f))
-        PillButton(s.t("get_started"), onClick = onNext)
-        Spacer(Modifier.height(16.dp))
+        AnimatedVisibility(
+            showText,
+            enter = fadeIn(tween(400)) + slideInVertically(tween(400)) { it / 2 },
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                PillButton(s.t("get_started"), onClick = onNext)
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+/** A little phone: a generic launcher first, then Lume. */
+@Composable
+private fun PhoneMock(lume: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(36.dp)
+    Box(
+        modifier
+            .clip(shape)
+            .background(Color(0xFF0B0B10))
+            .border(2.dp, Color.White.copy(alpha = 0.18f), shape)
+    ) {
+        AnimatedContent(
+            targetState = lume,
+            transitionSpec = {
+                (slideInVertically(tween(700)) { it } + fadeIn(tween(500))) togetherWith
+                    (slideOutVertically(tween(700)) { -it } + fadeOut(tween(400)))
+            },
+            label = "phoneScreen",
+        ) { isLume ->
+            if (isLume) LumeMiniHome() else GenericMiniHome()
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 9.dp)
+                .size(46.dp, 11.dp)
+                .clip(CircleShape)
+                .background(Color.Black)
+        )
+    }
+}
+
+@Composable
+private fun GenericMiniHome() {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFF121218))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("09:41", fontSize = 8.sp, color = Color.White.copy(alpha = 0.6f))
+            Spacer(Modifier.weight(1f))
+            repeat(3) {
+                Box(Modifier.padding(start = 4.dp).size(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.4f)))
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        repeat(4) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                repeat(4) {
+                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.10f)))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.08f)),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(4) {
+                Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.18f)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LumeMiniHome() {
+    val wall = LocalWallpaper.current
+    val textColor = if (wall.light) Color(0xFF101014) else Color.White
+    val apps = AppRepository.apps.take(8)
+    Box(Modifier.fillMaxSize()) {
+        Wallpaper(wall)
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("09:41", fontSize = 8.sp, color = textColor.copy(alpha = 0.7f))
+                Spacer(Modifier.weight(1f))
+                repeat(3) {
+                    Box(Modifier.padding(start = 4.dp).size(5.dp).clip(CircleShape).background(textColor.copy(alpha = 0.5f)))
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("09:41", fontSize = 30.sp, fontWeight = FontWeight.Light, color = textColor, letterSpacing = (-1).sp)
+            Text("Lume", fontSize = 8.sp, color = textColor.copy(alpha = 0.6f))
+            Spacer(Modifier.height(20.dp))
+            apps.chunked(4).take(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    row.forEach { RealAppIcon(it, 28.dp) }
+                    repeat(4 - row.size) {
+                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(textColor.copy(alpha = 0.12f)))
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(CircleShape)
+                    .background(if (wall.light) Color.White.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.14f)),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                apps.take(4).forEach { RealAppIcon(it, 20.dp) }
+            }
+        }
     }
 }
 
@@ -362,12 +524,37 @@ private fun StyleStep(prefs: Prefs, store: PrefsStore, onNext: () -> Unit) {
             Segmented(listOf(s.t("light"), s.t("dark")), if (prefs.dark) 1 else 0) {
                 store.set { p -> p.copy(dark = it == 1) }
             }
+            Spacer(Modifier.height(10.dp))
+            Segmented(listOf(s.t("theme_glass"), s.t("theme_material")), prefs.themeStyle) { index ->
+                store.set { p -> p.copy(themeStyle = index) }
+            }
             Spacer(Modifier.height(18.dp))
             Text(s.t("accent_color"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 accents.forEachIndexed { i, a ->
                     AccentSwatch(a.color, prefs.accent == i) { store.set { it.copy(accent = i) } }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(s.t("search_engine"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                searchEngines.forEachIndexed { i, engine ->
+                    val selected = prefs.searchEngine == i
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) LocalAccent.current.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, if (selected) LocalAccent.current else Color.White.copy(alpha = 0.10f), CircleShape)
+                            .pressable(scaleDown = 0.95f) { store.set { it.copy(searchEngine = i) } }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(engine.name, fontSize = 12.sp, color = Color.White)
+                    }
                 }
             }
         }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -125,6 +126,19 @@ fun GlassCard(
     contentPadding: PaddingValues = PaddingValues(20.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalThemeStyle.current == 1) {
+        // Pure Material 3: a tonal surface, no glass.
+        val shape = RoundedCornerShape(corner)
+        Box(
+            modifier
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), shape)
+        ) {
+            Column(Modifier.padding(contentPadding), content = content)
+        }
+        return
+    }
     val wall = LocalWallpaper.current
     val root = LocalWallSize.current
     val glass = LocalGlass.current

@@ -21,12 +21,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -35,6 +41,7 @@ class MainActivity : ComponentActivity() {
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            AppIconCache.invalidate()
             AppRepository.refresh(this@MainActivity)
         }
     }
@@ -50,15 +57,48 @@ class MainActivity : ComponentActivity() {
             LumeTheme(prefs) {
                 var rootSize by remember { mutableStateOf(IntSize.Zero) }
                 var inSetup by remember { mutableStateOf(!prefs.setupDone) }
+                var whatsNew by remember { mutableStateOf(false) }
                 var drawer by remember { mutableStateOf(false) }
                 var opened by remember { mutableStateOf<OpenTarget?>(null) }
                 val context = LocalContext.current
+                val apps = AppRepository.apps
+
+                // First launch after an update: tell what changed.
+                LaunchedEffect(Unit) {
+                    if (prefs.setupDone) {
+                        val seen = prefs.lastVersion
+                        val current = BuildConfig.VERSION_NAME
+                        when {
+                            seen.isEmpty() -> if (UpdateCenter.isNewer(current, "1.0.0")) whatsNew = true
+                                else store.set { it.copy(lastVersion = current) }
+                            UpdateCenter.isNewer(current, seen) -> whatsNew = true
+                        }
+                    }
+                }
+
+                // The phone's wallpaper follows the launcher's (debounced while swiping).
+                var lastWall by remember { mutableStateOf(prefs.wallpaper) }
+                LaunchedEffect(prefs.wallpaper) {
+                    if (prefs.wallpaper != lastWall) {
+                        delay(700)
+                        lastWall = prefs.wallpaper
+                        setSystemWallpaper(context, wallpapers[prefs.wallpaper.coerceIn(0, wallpapers.lastIndex)])
+                    }
+                }
+
+                // Warm every icon once, so grids are never full of holes.
+                LaunchedEffect(apps) {
+                    if (apps.isNotEmpty()) {
+                        withContext(Dispatchers.IO) { AppIconCache.preload(context, apps) }
+                    }
+                }
 
                 // Pressing Home always lands on the home screen, even from a window.
                 LaunchedEffect(homeRequests) {
                     if (homeRequests > 0) {
                         opened = null
                         drawer = false
+                        whatsNew = false
                     }
                 }
 
@@ -76,6 +116,10 @@ class MainActivity : ComponentActivity() {
                     syncWindowBackground(wallpapers[prefs.wallpaper.coerceIn(0, wallpapers.lastIndex)])
                 }
 
+                fun openScreen(screen: LumeScreen, rect: Rect) {
+                    opened = OpenTarget(screen, rect)
+                }
+
                 CompositionLocalProvider(LocalWallSize provides rootSize) {
                     Box(
                         Modifier
@@ -83,13 +127,19 @@ class MainActivity : ComponentActivity() {
                             .onSizeChanged { rootSize = it }
                     ) {
                         if (inSetup) {
-                            SetupFlow(prefs, store) { inSetup = false }
+                            SetupFlow(prefs, store) {
+                                inSetup = false
+                                store.set { it.copy(lastVersion = BuildConfig.VERSION_NAME) }
+                            }
+                        } else if (whatsNew) {
+                            WhatsNewScreen(store) { whatsNew = false }
                         } else {
                             HomeScreen(
                                 prefs = prefs,
+                                store = store,
                                 drawerOpen = drawer,
                                 onOpenApp = { app -> launchIntent(context, app.launchIntent()) },
-                                onOpenScreen = { screen, rect -> opened = OpenTarget(screen, rect) },
+                                onOpenScreen = { screen, rect -> openScreen(screen, rect) },
                                 onOpenDrawer = { drawer = true },
                                 onLock = {
                                     val service = LockService.instance
@@ -108,6 +158,15 @@ class MainActivity : ComponentActivity() {
                                 prefs = prefs,
                                 onClose = { drawer = false },
                                 onOpenApp = { app -> launchIntent(context, app.launchIntent()) },
+                                onOpenLumeAi = {
+                                    drawer = false
+                                    val w = rootSize.width.toFloat().coerceAtLeast(1f)
+                                    val h = rootSize.height.toFloat().coerceAtLeast(1f)
+                                    openScreen(
+                                        LumeScreen.LUME_AI,
+                                        Rect(Offset(w / 2f - 60f, h - 200f), Size(120f, 120f)),
+                                    )
+                                },
                             )
                             AppWindowHost(
                                 target = opened,

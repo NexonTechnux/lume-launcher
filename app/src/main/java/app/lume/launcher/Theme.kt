@@ -37,6 +37,7 @@ val LocalStrings = staticCompositionLocalOf { Strings("en") }
 val LocalAccent = staticCompositionLocalOf { accents[0].color }
 val LocalDark = staticCompositionLocalOf { true }
 val LocalGlass = staticCompositionLocalOf { 0.7f }
+val LocalThemeStyle = staticCompositionLocalOf { 0 }
 val LocalWallpaper = staticCompositionLocalOf { wallpapers[0] }
 val LocalWallSize = staticCompositionLocalOf { IntSize.Zero }
 
@@ -98,6 +99,7 @@ fun LumeTheme(prefs: Prefs, content: @Composable () -> Unit) {
         LocalAccent provides accent,
         LocalDark provides prefs.dark,
         LocalGlass provides prefs.glass,
+        LocalThemeStyle provides prefs.themeStyle,
         LocalWallpaper provides wallpapers[prefs.wallpaper.coerceIn(0, wallpapers.lastIndex)],
         LocalLayoutDirection provides if (I18n.isRtl(prefs.language)) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {

@@ -1,5 +1,6 @@
 package app.lume.launcher
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -287,6 +288,41 @@ fun DrawScope.drawWallpaper(spec: WallpaperSpec, w: Float = size.width, h: Float
 }
 
 // ---------------------------------------------------------------- helpers
+
+/** Paints [spec] into the system wallpaper, so the phone matches the launcher. */
+fun setSystemWallpaper(context: Context, spec: WallpaperSpec) {
+    val appContext = context.applicationContext
+    Thread {
+        try {
+            val wm = android.app.WallpaperManager.getInstance(appContext)
+            if (wm.isSetWallpaperAllowed) {
+                val metrics = appContext.resources.displayMetrics
+                val w = metrics.widthPixels.coerceAtLeast(1)
+                val h = metrics.heightPixels.coerceAtLeast(1)
+                val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = androidx.compose.ui.graphics.Canvas(android.graphics.Canvas(bitmap))
+                androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+                    androidx.compose.ui.unit.Density(metrics.density, metrics.scaledDensity / metrics.density),
+                    androidx.compose.ui.unit.LayoutDirection.Ltr,
+                    canvas,
+                    androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
+                ) {
+                    drawWallpaper(spec, w.toFloat(), h.toFloat())
+                }
+                try {
+                    wm.setBitmap(bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM)
+                } catch (_: Exception) {
+                }
+                try {
+                    wm.setBitmap(bitmap, null, true, android.app.WallpaperManager.FLAG_LOCK)
+                } catch (_: Exception) {
+                }
+                bitmap.recycle()
+            }
+        } catch (_: Exception) {
+        }
+    }.start()
+}
 
 private fun DrawScope.base(top: Color, bottom: Color, w: Float, h: Float) {
     drawRect(

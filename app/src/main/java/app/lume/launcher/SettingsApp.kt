@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private enum class SettingsSub { WALLPAPERS, LANGUAGE, ABOUT }
+private enum class SettingsSub { WALLPAPERS, LANGUAGE, ABOUT, SEARCH }
 
 @Composable
 fun SettingsApp(
@@ -106,6 +107,7 @@ fun SettingsApp(
                         SettingsSub.WALLPAPERS -> s.t("wallpaper")
                         SettingsSub.LANGUAGE -> s.t("language")
                         SettingsSub.ABOUT -> s.t("about")
+                        SettingsSub.SEARCH -> s.t("search_engine")
                     },
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
@@ -134,6 +136,7 @@ fun SettingsApp(
                     )
                     SettingsSub.LANGUAGE -> LanguagePicker(prefs, store)
                     SettingsSub.ABOUT -> AboutPage(prefs, store, onReplaySetup, onClose)
+                    SettingsSub.SEARCH -> SearchEnginePicker(prefs, store)
                 }
             }
         }
@@ -232,7 +235,7 @@ private fun SettingsMain(
                     when (key) {
                         "appearance" -> AppearanceSection(prefs, store)
                         "wallpaper" -> WallpaperSection(prefs, store, onOpen)
-                        "home_screen" -> HomeSection(prefs, store)
+                        "home_screen" -> HomeSection(prefs, store, onOpen)
                         "gestures" -> GestureSection(prefs, store)
                         "language" -> SectionRow(
                             LIcon.GLOBE, s.t("language"),
@@ -241,7 +244,7 @@ private fun SettingsMain(
                         )
                         "about" -> SectionRow(
                             LIcon.INFO, s.t("about"),
-                            "Lume 1.0.0",
+                            "Lume 1.0.1",
                             onClick = { onOpen(SettingsSub.ABOUT) },
                         )
                     }
@@ -300,6 +303,10 @@ private fun AppearanceSection(prefs: Prefs, store: PrefsStore) {
         Segmented(listOf(s.t("light"), s.t("dark")), if (prefs.dark) 1 else 0) {
             store.set { p -> p.copy(dark = it == 1) }
         }
+        Spacer(Modifier.height(10.dp))
+        Segmented(listOf(s.t("theme_glass"), s.t("theme_material")), prefs.themeStyle) { index ->
+            store.set { p -> p.copy(themeStyle = index) }
+        }
         Spacer(Modifier.height(18.dp))
         Text(s.t("accent_color"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
         Spacer(Modifier.height(8.dp))
@@ -348,7 +355,7 @@ private fun WallpaperSection(prefs: Prefs, store: PrefsStore, onOpen: (SettingsS
 }
 
 @Composable
-private fun HomeSection(prefs: Prefs, store: PrefsStore) {
+private fun HomeSection(prefs: Prefs, store: PrefsStore, onOpen: (SettingsSub) -> Unit) {
     val s = LocalStrings.current
     Column {
         Row(
@@ -376,7 +383,61 @@ private fun HomeSection(prefs: Prefs, store: PrefsStore) {
         SectionRow(LIcon.HOME, s.t("dock"), trailing = {
             Toggle(prefs.dock) { v -> store.set { it.copy(dock = v) } }
         })
+        Divider()
+        SectionRow(LIcon.SEARCH, s.t("search_engine"), engineName(prefs.searchEngine), onClick = {
+            onOpen(SettingsSub.SEARCH)
+        })
         Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun SearchEnginePicker(prefs: Prefs, store: PrefsStore) {
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(18.dp)
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(searchEngines, key = { it.id }) { engine ->
+            val index = searchEngines.indexOf(engine)
+            val selected = prefs.searchEngine == index
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(if (selected) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, if (selected) accent else Color.White.copy(alpha = 0.10f), shape)
+                    .pressable { store.set { it.copy(searchEngine = index) } }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(30.dp).clip(CircleShape)
+                        .background(if (selected) accent else Color.White.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        engine.name.take(1),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) Color(0xFF0C0C12) else Color.White,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(engine.name, Modifier.weight(1f), fontSize = 15.sp, color = Color.White)
+                if (selected) LumeIcon(LIcon.CHECK, accent, Modifier.size(18.dp))
+            }
+        }
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                LocalStrings.current.t("search_note"),
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.4f),
+            )
+        }
     }
 }
 
@@ -438,12 +499,12 @@ private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit
                 ) { LumeIcon(LIcon.SPARKLE, Color.White, Modifier.size(38.dp)) }
                 Spacer(Modifier.height(12.dp))
                 Text("Lume", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("1.0.0", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+                Text("1.0.1", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth(), corner = 24.dp, contentPadding = PaddingValues(vertical = 6.dp)) {
-                InfoRow(s.t("version"), "1.0.0 (2)")
+                InfoRow(s.t("version"), "1.0.1 (3)")
                 Divider()
                 SectionRow(
                     if (updateState is UpdateCenter.State.Ready) LIcon.SPARKLE else LIcon.SHIELD,

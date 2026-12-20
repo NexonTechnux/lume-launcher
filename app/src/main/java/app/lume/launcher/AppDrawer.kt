@@ -26,9 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
@@ -41,14 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +53,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+private data class DrawerEntry(
+    val key: String,
+    val label: String,
+    val app: InstalledApp? = null,
+    val lumeAi: Boolean = false,
+)
+
 @Composable
 fun AppDrawer(
     visible: Boolean,
     prefs: Prefs,
     onClose: () -> Unit,
     onOpenApp: (InstalledApp) -> Unit,
+    onOpenLumeAi: () -> Unit,
 ) {
     val motion = rememberMotionScale()
     BackHandler(enabled = visible) { onClose() }
@@ -73,7 +77,7 @@ fun AppDrawer(
         exit = fadeOut(tween(scaled(160, motion))) +
             slideOutVertically(tween(scaled(300, motion), easing = FastOutLinearInEasing)) { it / 3 },
     ) {
-        DrawerContent(prefs, onClose, onOpenApp)
+        DrawerContent(prefs, onClose, onOpenApp, onOpenLumeAi)
     }
 }
 
@@ -82,12 +86,31 @@ private fun DrawerContent(
     prefs: Prefs,
     onClose: () -> Unit,
     onOpenApp: (InstalledApp) -> Unit,
+    onOpenLumeAi: () -> Unit,
 ) {
     val s = LocalStrings.current
     val accent = LocalAccent.current
-    val apps = AppRepository.apps
+    val installed = AppRepository.apps
     var query by remember { mutableStateOf("") }
+    var menuApp by remember { mutableStateOf<InstalledApp?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+
+    val entries = remember(installed, query, s.lang) {
+        val lumeAi = DrawerEntry("lumeai", "LumeAI", lumeAi = true)
+        val all = if (query.isBlank() || "LumeAI".contains(query, true)) {
+            listOf(lumeAi) + installed.map { DrawerEntry("app:" + it.key, it.label, app = it) }
+        } else {
+            installed.map { DrawerEntry("app:" + it.key, it.label, app = it) }
+        }
+        if (query.isBlank()) all else all.filter { it.label.contains(query, ignoreCase = true) }
+    }
+    val columns = if (prefs.grid == 0) 4 else 5
+    val perPage = columns * 5
+    val pageCount = ((entries.size + perPage - 1) / perPage).coerceAtLeast(1)
+    val pager = rememberPagerState { pageCount }
+
+    LaunchedEffect(query) { pager.scrollToPage(0) }
 
     Box(Modifier.fillMaxSize()) {
         Wallpaper(LocalWallpaper.current, Modifier.fillMaxSize())
@@ -131,7 +154,7 @@ private fun DrawerContent(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        apps.size.toString(),
+                        installed.size.toString(),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color.White.copy(alpha = 0.4f),
@@ -182,39 +205,87 @@ private fun DrawerContent(
                         )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                AnimatedVisibility(
+                    visible = query.isNotBlank(),
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(260)) { -it / 2 },
+                    exit = fadeOut(tween(140)),
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.16f))
+                            .pressable {
+                                launchIntent(context, webSearchIntent(context, prefs.searchEngine, query))
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LumeIcon(LIcon.GLOBE, accent, Modifier.size(16.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "${s.t("web_search")} · ${engineName(prefs.searchEngine)}",
+                            fontSize = 13.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
 
-            val filtered = apps.filter { it.label.contains(query, ignoreCase = true) }
-            if (filtered.isEmpty()) {
-                Spacer(Modifier.height(40.dp))
-                Text(
-                    if (apps.isEmpty()) "…" else LocalStrings.current.t("no_apps"),
-                    color = Color.White.copy(alpha = 0.5f),
-                    fontSize = 14.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(if (prefs.grid == 0) 4 else 5),
+            HorizontalPager(
+                state = pager,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(filtered, key = { it.key }) { app ->
-                    DrawerAppCell(app, filtered.indexOf(app), onOpenApp)
+            ) { page ->
+                Column(Modifier.fillMaxSize()) {
+                    repeat(5) { rowIndex ->
+                        Row(Modifier.weight(1f).fillMaxWidth()) {
+                            repeat(columns) { col ->
+                                val index = rowIndex * columns + col
+                                val entry = entries.getOrNull(page * perPage + index)
+                                if (entry == null) {
+                                    Spacer(Modifier.weight(1f))
+                                } else {
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        DrawerCell(
+                                            entry = entry,
+                                            index = index,
+                                            onTap = {
+                                                if (entry.lumeAi) onOpenLumeAi() else entry.app?.let(onOpenApp)
+                                            },
+                                            onLongPress = entry.app?.let { app -> { menuApp = app } },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                PageDots(count = pageCount, selected = pager.currentPage)
+            }
+            Spacer(Modifier.height(14.dp))
         }
+
+        AppMenuHost(menuApp) { menuApp = null }
     }
 }
 
 @Composable
-private fun DrawerAppCell(app: InstalledApp, index: Int, onOpen: (InstalledApp) -> Unit) {
+private fun DrawerCell(
+    entry: DrawerEntry,
+    index: Int,
+    onTap: () -> Unit,
+    onLongPress: (() -> Unit)?,
+) {
     val motion = rememberMotionScale()
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    var shown by remember(entry.key) { mutableStateOf(false) }
+    LaunchedEffect(entry.key) {
         delay((index * 22L * motion).toLong())
         shown = true
     }
@@ -232,13 +303,17 @@ private fun DrawerAppCell(app: InstalledApp, index: Int, onOpen: (InstalledApp) 
                 scaleX = sc
                 scaleY = sc
             }
-            .gesturePressable(onTap = { onOpen(app) }),
+            .gesturePressable(onTap = onTap, onLongPress = onLongPress),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        RealAppIcon(app, 54.dp)
+        if (entry.lumeAi) {
+            LumeAiIcon(54.dp)
+        } else if (entry.app != null) {
+            RealAppIcon(entry.app, 54.dp)
+        }
         Spacer(Modifier.height(6.dp))
         Text(
-            app.label,
+            entry.label,
             fontSize = 11.sp,
             color = Color.White.copy(alpha = 0.85f),
             maxLines = 1,

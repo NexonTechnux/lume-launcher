@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** The in-app screens that open like little apps. */
-enum class LumeScreen { SETTINGS, WALLPAPERS }
+enum class LumeScreen { SETTINGS, WALLPAPERS, LUME_AI }
 
 /** Something opening from an icon, with the exact bounds it grows out of. */
 data class OpenTarget(val screen: LumeScreen, val bounds: Rect)
@@ -112,6 +112,7 @@ fun AppWindowHost(
                     LumeScreen.WALLPAPERS -> AppChrome(LocalStrings.current.t("wallpaper"), close) {
                         WallpaperGallery(prefs, store, contentPadding = PaddingValues(20.dp))
                     }
+                    LumeScreen.LUME_AI -> LumeAIApp(prefs, store, onClose = close)
                 }
             }
         }
