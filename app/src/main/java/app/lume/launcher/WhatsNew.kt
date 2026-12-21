@@ -47,6 +47,10 @@ fun WhatsNewScreen(store: PrefsStore, onDone: () -> Unit) {
     val s = LocalStrings.current
     val accent = LocalAccent.current
     val features = listOf(
+        Feature(LIcon.GRID, s.t("wn_11_t"), s.t("wn_11_b")),
+        Feature(LIcon.WEATHER, s.t("wn_12_t"), s.t("wn_12_b")),
+        Feature(LIcon.MOON, s.t("wn_13_t"), s.t("wn_13_b")),
+        Feature(LIcon.GESTURE, s.t("wn_14_t"), s.t("wn_14_b")),
         Feature(LIcon.GRID, s.t("wn_1_t"), s.t("wn_1_b")),
         Feature(LIcon.GESTURE, s.t("wn_2_t"), s.t("wn_2_b")),
         Feature(LIcon.SPARKLE, s.t("wn_3_t"), s.t("wn_3_b")),

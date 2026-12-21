@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** The in-app screens that open like little apps. */
-enum class LumeScreen { SETTINGS, WALLPAPERS, LUME_AI }
+enum class LumeScreen { SETTINGS, WALLPAPERS, LUME_AI, WEATHER, WIDGETS }
 
 /** Something opening from an icon, with the exact bounds it grows out of. */
 data class OpenTarget(val screen: LumeScreen, val bounds: Rect)
@@ -57,6 +57,7 @@ fun AppWindowHost(
     target: OpenTarget?,
     prefs: Prefs,
     store: PrefsStore,
+    widgetHost: android.appwidget.AppWidgetHost?,
     onReplaySetup: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -113,6 +114,8 @@ fun AppWindowHost(
                         WallpaperGallery(prefs, store, contentPadding = PaddingValues(20.dp))
                     }
                     LumeScreen.LUME_AI -> LumeAIApp(prefs, store, onClose = close)
+                    LumeScreen.WEATHER -> WeatherApp(prefs, onClose = close)
+                    LumeScreen.WIDGETS -> WidgetGallery(prefs, store, widgetHost, onClose = close)
                 }
             }
         }

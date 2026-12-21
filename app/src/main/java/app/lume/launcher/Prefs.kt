@@ -21,6 +21,13 @@ data class Prefs(
     val doubleTap: Boolean = false,
     val glass: Float = 0.7f,
     val smartWallpaper: Boolean = false,
+    val amoled: Boolean = false,
+    val timezone: String = "",
+    val city: String = "",
+    val lat: Float = Float.NaN,
+    val lon: Float = Float.NaN,
+    val useLocation: Boolean = false,
+    val widgets: String = "",
     val themeStyle: Int = 0,
     val searchEngine: Int = 0,
     val aiProvider: String = "",
@@ -57,6 +64,13 @@ class PrefsStore(context: Context) {
             doubleTap = sp.getBoolean("doubleTap", false),
             glass = sp.getFloat("glass", 0.7f),
             smartWallpaper = sp.getBoolean("smartWallpaper", false),
+            amoled = sp.getBoolean("amoled", false),
+            timezone = sp.getString("timezone", "") ?: "",
+            city = sp.getString("city", "") ?: "",
+            lat = sp.getFloat("lat", Float.NaN),
+            lon = sp.getFloat("lon", Float.NaN),
+            useLocation = sp.getBoolean("useLocation", false),
+            widgets = sp.getString("widgets", "") ?: "",
             themeStyle = sp.getInt("themeStyle", 0),
             searchEngine = sp.getInt("searchEngine", 0),
             aiProvider = sp.getString("aiProvider", "") ?: "",
@@ -85,6 +99,13 @@ class PrefsStore(context: Context) {
             .putBoolean("doubleTap", next.doubleTap)
             .putFloat("glass", next.glass)
             .putBoolean("smartWallpaper", next.smartWallpaper)
+            .putBoolean("amoled", next.amoled)
+            .putString("timezone", next.timezone)
+            .putString("city", next.city)
+            .putFloat("lat", next.lat)
+            .putFloat("lon", next.lon)
+            .putBoolean("useLocation", next.useLocation)
+            .putString("widgets", next.widgets)
             .putInt("themeStyle", next.themeStyle)
             .putInt("searchEngine", next.searchEngine)
             .putString("aiProvider", next.aiProvider)

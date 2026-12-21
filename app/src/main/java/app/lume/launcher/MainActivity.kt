@@ -72,6 +72,17 @@ class MainActivity : ComponentActivity() {
                 var opened by remember { mutableStateOf<OpenTarget?>(null) }
                 val context = LocalContext.current
                 val apps = AppRepository.apps
+                val widgetHost = remember { android.appwidget.AppWidgetHost(context, 1024) }
+                androidx.compose.runtime.DisposableEffect(widgetHost) {
+                    widgetHost.startListening()
+                    onDispose { widgetHost.stopListening() }
+                }
+                // Weather for the chosen place (or the phone's position).
+                LaunchedEffect(prefs.lat, prefs.lon, prefs.city) {
+                    if (!prefs.lat.isNaN() && !prefs.lon.isNaN()) {
+                        WeatherRepository.refresh(context, prefs.lat, prefs.lon, prefs.city)
+                    }
+                }
 
                 // First launch after an update: tell what changed.
                 LaunchedEffect(Unit) {
@@ -147,6 +158,7 @@ class MainActivity : ComponentActivity() {
                             HomeScreen(
                                 prefs = prefs,
                                 store = store,
+                                widgetHost = widgetHost,
                                 drawerOpen = drawer,
                                 onOpenApp = { app -> launchIntent(context, app.launchIntent()) },
                                 onOpenScreen = { screen, rect -> openScreen(screen, rect) },
@@ -182,6 +194,7 @@ class MainActivity : ComponentActivity() {
                                 target = opened,
                                 prefs = prefs,
                                 store = store,
+                                widgetHost = widgetHost,
                                 onReplaySetup = { inSetup = true },
                                 onDismiss = { opened = null },
                             )

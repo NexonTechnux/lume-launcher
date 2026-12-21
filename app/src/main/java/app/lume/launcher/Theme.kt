@@ -39,6 +39,7 @@ val LocalAccent = staticCompositionLocalOf { accents[0].color }
 val LocalDark = staticCompositionLocalOf { true }
 val LocalGlass = staticCompositionLocalOf { 0.7f }
 val LocalThemeStyle = staticCompositionLocalOf { 0 }
+val LocalAmoled = staticCompositionLocalOf { false }
 val LocalWallpaper = staticCompositionLocalOf { wallpapers[0] }
 val LocalWallSize = staticCompositionLocalOf { IntSize.Zero }
 
@@ -73,7 +74,7 @@ fun LumeTheme(prefs: Prefs, wallpaperIndex: Int = prefs.wallpaper, content: @Com
             primary = accent,
             onPrimary = Color(0xFF0A0A10),
             secondary = accent,
-            background = Color(0xFF07070B),
+            background = if (prefs.amoled) Color.Black else Color(0xFF07070B),
             onBackground = Color(0xFFF4F4F8),
             surface = Color(0xFF101016),
             onSurface = Color(0xFFF4F4F8),
@@ -101,6 +102,7 @@ fun LumeTheme(prefs: Prefs, wallpaperIndex: Int = prefs.wallpaper, content: @Com
         LocalDark provides prefs.dark,
         LocalGlass provides prefs.glass,
         LocalThemeStyle provides prefs.themeStyle,
+        LocalAmoled provides prefs.amoled,
         LocalWallpaper provides wallpapers[wallpaperIndex.coerceIn(0, wallpapers.lastIndex)],
         LocalLayoutDirection provides if (I18n.isRtl(prefs.language)) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {

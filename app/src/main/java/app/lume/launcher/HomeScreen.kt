@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -77,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -94,6 +96,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -103,6 +106,7 @@ import kotlin.math.roundToInt
 fun HomeScreen(
     prefs: Prefs,
     store: PrefsStore,
+    widgetHost: android.appwidget.AppWidgetHost?,
     drawerOpen: Boolean,
     onOpenApp: (InstalledApp) -> Unit,
     onOpenScreen: (LumeScreen, Rect) -> Unit,
@@ -123,13 +127,16 @@ fun HomeScreen(
     val homeData = remember(apps, prefs.homeItems, prefs.folders) {
         HomeLayout.resolve(context, apps, prefs.folders, prefs.homeItems)
     }
-    val pages = ((homeData.items.size + perPage - 1) / perPage).coerceAtLeast(1)
+    val pages = ((homeData.items.size + perPage - 1) / perPage).coerceAtLeast(1) + 1 // last page: widgets
     val pager = rememberPagerState { pages }
     val dock = rememberDockApps()
 
     var folderOpen by remember { mutableStateOf<FolderSpec?>(null) }
     var naming by remember { mutableStateOf(false) }
     var nameHint by remember { mutableStateOf(false) }
+    var editorOpen by remember { mutableStateOf(false) }
+    var editorOrigin by remember { mutableStateOf(Offset.Zero) }
+    val dropAnim = remember { androidx.compose.animation.core.Animatable(0f) }
     BackHandler(enabled = folderOpen != null) {
         folderOpen = null
         nameHint = false
@@ -241,6 +248,22 @@ fun HomeScreen(
     )
     val homeAlpha by animateFloatAsState(if (drawerOpen) 0.45f else 1f, tween(scaled(260, motion)), label = "homeAlpha")
 
+    val rootSize = LocalWallSize.current
+    val defaultRect = Rect(
+        Offset(rootSize.width / 2f - 40f, rootSize.height - 220f),
+        Size(80f, 80f),
+    )
+    val widgetActions = WidgetActions(
+        weather = { onOpenScreen(LumeScreen.WEATHER, defaultRect) },
+        ai = { onOpenScreen(LumeScreen.LUME_AI, defaultRect) },
+        drawer = onOpenDrawer,
+        wallpaper = { onOpenScreen(LumeScreen.WALLPAPERS, defaultRect) },
+        update = {
+            if (UpdateCenter.state is UpdateCenter.State.Ready) UpdateCenter.install(context)
+            else UpdateCenter.checkNow(context)
+        },
+    )
+
     Box(Modifier.fillMaxSize()) {
         AnimatedWallpaper(wall, parallax = { pager.currentPageOffsetFraction })
 
@@ -272,17 +295,37 @@ fun HomeScreen(
                     }
             ) {
                 Spacer(Modifier.height(8.dp))
-                Enter(0) { HomeHeader(darkText) { rect -> onOpenScreen(LumeScreen.SETTINGS, rect) } }
-                Enter(70) {
+                var topOrigin by remember { mutableStateOf(Offset.Zero) }
+                Box(
+                    Modifier
+                        .onGloballyPositioned { topOrigin = it.positionInRoot() }
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onLongPress = { pos ->
+                                    editorOrigin = topOrigin + pos
+                                    editorOpen = true
+                                    scope.launch {
+                                        dropAnim.snapTo(0f)
+                                        dropAnim.animateTo(1f, tween(560, easing = FastOutSlowInEasing))
+                                    }
+                                }
+                            )
+                        }
+                ) {
                     Column {
-                        Spacer(Modifier.height(8.dp))
-                        ClockWidget(darkText)
-                    }
-                }
-                Enter(140) {
-                    Column {
-                        Spacer(Modifier.height(18.dp))
-                        SearchPill(darkText, onClick = onOpenDrawer)
+                        Enter(0) { HomeHeader(darkText) { rect -> onOpenScreen(LumeScreen.SETTINGS, rect) } }
+                        Enter(70) {
+                            Column {
+                                Spacer(Modifier.height(8.dp))
+                                ClockWidget(darkText, zone = zoneOf(prefs))
+                            }
+                        }
+                        Enter(140) {
+                            Column {
+                                Spacer(Modifier.height(18.dp))
+                                SearchPill(darkText, onClick = onOpenDrawer)
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -291,37 +334,48 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     beyondViewportPageCount = 1,
                 ) { page ->
-                    HomePage(
-                        allItems = homeData.items,
-                        folders = homeData.folders,
-                        byPkg = byPkg,
-                        page = page,
-                        pager = pager,
-                        columns = columns,
-                        perPage = perPage,
-                        showLabels = prefs.labels,
-                        darkText = darkText,
-                        bounds = bounds,
-                        hover = hover,
-                        draggedKey = dragged?.let { "app:${it.packageName}" },
-                        onApp = onOpenApp,
-                        onFolder = { folderOpen = it },
-                        onLumeAi = { onOpenScreen(LumeScreen.LUME_AI, Rect.Zero) },
-                        onDragStart = { app, local ->
-                            bounds["app:${app.packageName}"]?.let { b ->
-                                dragged = app
-                                pointer = b.topLeft + local
-                                hover = null
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        },
-                        onDragBy = { amount ->
-                            pointer += amount
-                            hover = targetAt(pointer, exclude = dragged?.let { "app:${it.packageName}" })
-                        },
-                        onDrop = { drop() },
-                        onCancel = { dragged = null; hover = null },
-                    )
+                    if (page < pages - 1) {
+                        HomePage(
+                            allItems = homeData.items,
+                            folders = homeData.folders,
+                            byPkg = byPkg,
+                            page = page,
+                            pager = pager,
+                            columns = columns,
+                            perPage = perPage,
+                            showLabels = prefs.labels,
+                            darkText = darkText,
+                            bounds = bounds,
+                            hover = hover,
+                            draggedKey = dragged?.let { "app:${it.packageName}" },
+                            onApp = onOpenApp,
+                            onFolder = { folderOpen = it },
+                            onLumeAi = { onOpenScreen(LumeScreen.LUME_AI, defaultRect) },
+                            onDragStart = { app, local ->
+                                bounds["app:${app.packageName}"]?.let { b ->
+                                    dragged = app
+                                    pointer = b.topLeft + local
+                                    hover = null
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                            onDragBy = { amount ->
+                                pointer += amount
+                                hover = targetAt(pointer, exclude = dragged?.let { "app:${it.packageName}" })
+                            },
+                            onDrop = { drop() },
+                            onCancel = { dragged = null; hover = null },
+                        )
+                    } else {
+                        WidgetsPage(
+                            prefs = prefs,
+                            store = store,
+                            host = widgetHost,
+                            actions = widgetActions,
+                            onAddWidget = { onOpenScreen(LumeScreen.WIDGETS, defaultRect) },
+                            darkText = darkText,
+                        )
+                    }
                 }
                 if (pages > 1) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -389,6 +443,136 @@ fun HomeScreen(
             onClose = { folderOpen = null; nameHint = false },
             onRenameAi = { folder -> renameWithAi(folder) },
         )
+
+        // Long press on the home: a drop falls, ripples, and the editor rises.
+        var editorSheet by remember { mutableStateOf(false) }
+        LaunchedEffect(editorOpen) {
+            if (editorOpen) {
+                delay(160)
+                editorSheet = true
+            } else {
+                editorSheet = false
+            }
+        }
+        if (editorOpen) {
+            Canvas(Modifier.fillMaxSize()) {
+                val p = dropAnim.value
+                val fallP = (p / 0.35f).coerceIn(0f, 1f)
+                val rippleP = ((p - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                val dropY = editorOrigin.y - (1f - fallP) * 70.dp.toPx()
+                if (p < 0.98f) {
+                    drawCircle(
+                        Color.White.copy(alpha = 0.4f * (1f - fallP * 0.5f)),
+                        5.dp.toPx() * (1f - fallP * 0.4f),
+                        Offset(editorOrigin.x, dropY),
+                    )
+                }
+                if (rippleP > 0f && rippleP < 1f) {
+                    val r = (rippleP * 420.dp.toPx()).coerceAtLeast(1f)
+                    drawCircle(
+                        Brush.radialGradient(
+                            listOf(Color.White.copy(alpha = 0.20f * (1f - rippleP)), Color.Transparent),
+                            center = editorOrigin,
+                            radius = r,
+                        ),
+                        r, editorOrigin,
+                    )
+                    drawCircle(
+                        Color.White.copy(alpha = 0.22f * (1f - rippleP)),
+                        r * 0.5f, editorOrigin,
+                        style = Stroke(width = 2.dp.toPx()),
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = editorOpen && editorSheet,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(340)) { it },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(220)) { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { editorOpen = false }
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(16.dp)
+                        .fillMaxWidth()
+                ) {
+                    GlassCard(Modifier.fillMaxWidth(), corner = 32.dp) {
+                        Text(
+                            s.t("editor_title"),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = fg(LocalDark.current),
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            EditorTile(LIcon.GRID, s.t("widget"), Modifier.weight(1f)) {
+                                editorOpen = false
+                                onOpenScreen(
+                                    LumeScreen.WIDGETS,
+                                    Rect(editorOrigin - Offset(30f, 30f), Size(60f, 60f)),
+                                )
+                            }
+                            EditorTile(LIcon.IMAGE, s.t("wallpaper"), Modifier.weight(1f)) {
+                                editorOpen = false
+                                onOpenScreen(
+                                    LumeScreen.WALLPAPERS,
+                                    Rect(editorOrigin - Offset(30f, 30f), Size(60f, 60f)),
+                                )
+                            }
+                            EditorTile(LIcon.SETTINGS, s.t("settings"), Modifier.weight(1f)) {
+                                editorOpen = false
+                                onOpenScreen(
+                                    LumeScreen.SETTINGS,
+                                    Rect(editorOrigin - Offset(30f, 30f), Size(60f, 60f)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorTile(icon: LIcon, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .pressable(scaleDown = 0.93f, onClick = onClick)
+            .padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) { LumeIcon(icon, accent, Modifier.size(22.dp)) }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = fg(LocalDark.current),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -451,14 +635,14 @@ private fun HomeHeader(darkText: Boolean, onSettings: (Rect) -> Unit) {
 }
 
 @Composable
-fun ClockWidget(darkText: Boolean, modifier: Modifier = Modifier) {
+fun ClockWidget(darkText: Boolean, modifier: Modifier = Modifier, zone: ZoneId = ZoneId.systemDefault()) {
     val context = LocalContext.current
-    var now by remember { mutableStateOf(LocalTime.now()) }
-    var date by remember { mutableStateOf(LocalDate.now()) }
-    LaunchedEffect(Unit) {
+    var now by remember(zone) { mutableStateOf(LocalTime.now(zone)) }
+    var date by remember(zone) { mutableStateOf(LocalDate.now(zone)) }
+    LaunchedEffect(zone) {
         while (true) {
-            now = LocalTime.now()
-            date = LocalDate.now()
+            now = LocalTime.now(zone)
+            date = LocalDate.now(zone)
             delay(1000)
         }
     }

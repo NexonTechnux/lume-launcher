@@ -113,9 +113,14 @@ private fun DrawerContent(
 
     LaunchedEffect(query) { pager.scrollToPage(0) }
 
+    val dark = LocalDark.current
     Box(Modifier.fillMaxSize()) {
-        Wallpaper(LocalWallpaper.current, Modifier.fillMaxSize().blur(22.dp))
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.52f)))
+        if (LocalAmoled.current) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        } else {
+            Wallpaper(LocalWallpaper.current, Modifier.fillMaxSize().blur(22.dp))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.52f)))
+        }
 
         var drag by remember { mutableStateOf(0f) }
         Column(

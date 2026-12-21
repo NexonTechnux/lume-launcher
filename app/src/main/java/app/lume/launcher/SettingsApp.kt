@@ -70,16 +70,20 @@ fun SettingsApp(
     var query by remember { mutableStateOf("") }
 
     Box(Modifier.fillMaxSize()) {
-        Wallpaper(LocalWallpaper.current, Modifier.fillMaxSize())
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.62f))
+        if (LocalAmoled.current) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        } else {
+            Wallpaper(LocalWallpaper.current, Modifier.fillMaxSize())
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.62f))
+                        )
                     )
-                )
-        )
+            )
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -153,26 +157,36 @@ fun WallpaperGallery(
     contentPadding: PaddingValues = PaddingValues(20.dp),
 ) {
     val dark = LocalDark.current
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        itemsIndexed(wallpapers) { i, spec ->
-            Column {
-                WallpaperThumb(spec, selected = prefs.wallpaper == i, modifier = Modifier.fillMaxWidth().height(150.dp)) {
-                    store.set { it.copy(wallpaper = i) }
+    val context = LocalContext.current
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            PillButton(
+                LocalStrings.current.t("system_wallpaper"),
+                primary = false,
+                onClick = { launchIntent(context, Intent(Intent.ACTION_SET_WALLPAPER)) },
+            )
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            itemsIndexed(wallpapers) { i, spec ->
+                Column {
+                    WallpaperThumb(spec, selected = prefs.wallpaper == i, modifier = Modifier.fillMaxWidth().height(150.dp)) {
+                        store.set { it.copy(wallpaper = i) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        spec.name,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (prefs.wallpaper == i) LocalAccent.current else muted(dark),
+                        maxLines = 1,
+                    )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    spec.name,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (prefs.wallpaper == i) LocalAccent.current else muted(dark),
-                    maxLines = 1,
-                )
             }
         }
     }
@@ -246,7 +260,7 @@ private fun SettingsMain(
                         )
                         "about" -> SectionRow(
                             LIcon.INFO, s.t("about"),
-                            "Lume 1.0.2",
+                            "Lume 1.0.3",
                             onClick = { onOpen(SettingsSub.ABOUT) },
                         )
                     }
@@ -309,6 +323,10 @@ private fun AppearanceSection(prefs: Prefs, store: PrefsStore) {
         Segmented(listOf(s.t("theme_glass"), s.t("theme_material")), prefs.themeStyle) { index ->
             store.set { p -> p.copy(themeStyle = index) }
         }
+        Spacer(Modifier.height(12.dp))
+        SectionRow(LIcon.MOON, "AMOLED", trailing = {
+            Toggle(prefs.amoled) { v -> store.set { it.copy(amoled = v) } }
+        })
         Spacer(Modifier.height(18.dp))
         Text(s.t("accent_color"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
         Spacer(Modifier.height(8.dp))
@@ -530,12 +548,12 @@ private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit
                 ) { LumeIcon(LIcon.SPARKLE, Color.White, Modifier.size(38.dp)) }
                 Spacer(Modifier.height(12.dp))
                 Text("Lume", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("1.0.2", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+                Text("1.0.3", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth(), corner = 24.dp, contentPadding = PaddingValues(vertical = 6.dp)) {
-                InfoRow(s.t("version"), "1.0.2 (4)")
+                InfoRow(s.t("version"), "1.0.3 (5)")
                 Divider()
                 SectionRow(
                     if (updateState is UpdateCenter.State.Ready) LIcon.SPARKLE else LIcon.SHIELD,

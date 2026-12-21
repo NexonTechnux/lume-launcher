@@ -1,6 +1,7 @@
 package app.lume.launcher
 
 import android.app.role.RoleManager
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -82,7 +83,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val SETUP_STEPS = 7
+private const val SETUP_STEPS = 8
 
 @Composable
 fun SetupFlow(prefs: Prefs, store: PrefsStore, onDone: () -> Unit) {
@@ -142,11 +143,12 @@ fun SetupFlow(prefs: Prefs, store: PrefsStore, onDone: () -> Unit) {
                 when (st) {
                     0 -> WelcomeStep { step++ }
                     1 -> LanguageStep(prefs, store) { step++ }
-                    2 -> WallpaperStep(prefs, store) { step++ }
-                    3 -> StyleStep(prefs, store) { step++ }
-                    4 -> HomeSetupStep { step++ }
-                    5 -> SupportStep { step++ }
-                    6 -> TelegramStep { step++ }
+                    2 -> PlaceStep(prefs, store) { step++ }
+                    3 -> WallpaperStep(prefs, store) { step++ }
+                    4 -> StyleStep(prefs, store) { step++ }
+                    5 -> HomeSetupStep { step++ }
+                    6 -> SupportStep { step++ }
+                    7 -> TelegramStep { step++ }
                     else -> ReadyStep {
                         store.set { it.copy(setupDone = true) }
                         onDone()
@@ -436,8 +438,140 @@ private fun LanguageStep(prefs: Prefs, store: PrefsStore, onNext: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- wallpaper
+// -------------------------------------------------------------------- place
 
+@Composable
+private fun PlaceStep(prefs: Prefs, store: PrefsStore, onNext: () -> Unit) {
+    val s = LocalStrings.current
+    val accent = LocalAccent.current
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    var denied by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val loc = lastKnownLocation(context)
+            if (loc != null) {
+                store.set {
+                    it.copy(
+                        lat = loc.first,
+                        lon = loc.second,
+                        city = "GPS",
+                        useLocation = true,
+                    )
+                }
+            } else {
+                denied = true
+            }
+        } else {
+            denied = true
+        }
+    }
+    val results = remember(query) { findPlace(query) }
+
+    Column(Modifier.fillMaxSize()) {
+        Spacer(Modifier.height(18.dp))
+        SetupTitle(s.t("place_title"))
+        Spacer(Modifier.height(8.dp))
+        SetupSub(s.t("place_sub"))
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f))
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LumeIcon(LIcon.SEARCH, Color.White.copy(alpha = 0.6f), Modifier.size(17.dp))
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text("Roma, Tokyo, New York…", color = Color.White.copy(alpha = 0.4f), fontSize = 14.sp)
+                }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            results.forEach { place ->
+                val selected = prefs.city == place.city && prefs.timezone == place.zone
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) accent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f))
+                        .pressable(scaleDown = 0.97f) {
+                            store.set {
+                                it.copy(
+                                    city = place.city,
+                                    timezone = place.zone,
+                                    lat = place.lat,
+                                    lon = place.lon,
+                                    useLocation = false,
+                                )
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(place.city, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                        Text("${place.country} · ${place.zone}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.5f))
+                    }
+                    if (selected) LumeIcon(LIcon.CHECK, accent, Modifier.size(16.dp))
+                }
+            }
+        }
+        if (denied) {
+            Text(
+                s.t("location_denied"),
+                fontSize = 11.5.sp,
+                color = Color(0xFFFFB4B4),
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        PillButton(s.t("use_location"), primary = false, onClick = {
+            permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        })
+        Spacer(Modifier.height(8.dp))
+        PillButton(s.t("continue"), onClick = onNext)
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+private fun lastKnownLocation(context: android.content.Context): Pair<Float, Float>? = try {
+    val lm = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+    lm?.let { manager ->
+        listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { provider ->
+                try {
+                    manager.getLastKnownLocation(provider)
+                } catch (_: SecurityException) {
+                    null
+                }
+            }
+            .maxByOrNull { it.time }
+            ?.let { it.latitude.toFloat() to it.longitude.toFloat() }
+    }
+} catch (_: Exception) {
+    null
+}
+
+// ---------------------------------------------------------------- wallpaper
 @Composable
 private fun WallpaperStep(prefs: Prefs, store: PrefsStore, onNext: () -> Unit) {
     val s = LocalStrings.current

@@ -3,7 +3,7 @@
 A calm, open-source launcher for Android - a home screen that feels like light
 through glass.
 
-**Version 1.0.2.** Built with Kotlin and Jetpack Compose. GPL-3.0.
+**Version 1.0.3.** Built with Kotlin and Jetpack Compose. GPL-3.0.
 
 ---
 
@@ -42,6 +42,17 @@ through glass.
   Settings ▸ About.
 - **Community** - setup offers to star the GitHub repo and to join the
   [Telegram channel](https://t.me/LumeLauncher); both links live in Settings too.
+- **Widgets** - a widget page on the home with **20 hand-drawn Lume widgets**
+  (clock, analog clock, date, greeting, weather, next hours, calendar, quote,
+  battery, storage, device, apps, LumeAI, notes, quick apps, search, updates,
+  wallpaper, alarm, world clock) and hosting for **real Android widgets**.
+- **Real weather** - pick a city in setup (or use your location) and Lume shows
+  the current weather and the next 12 hours from Open-Meteo, with animated sun,
+  moon, clouds, rain, snow, thunder and fog.
+- **The drop editor** - long press the home: a drop falls, ripples, and the
+  editor rises with widgets, wallpaper and settings.
+- **AMOLED** - a switch turns every surface pure black for OLED battery savings.
+- **Time zone aware** - choose a city during setup; the clock follows it.
 - **Animated setup, One UI style** - a phone mock that scrolls from a generic
   launcher to Lume and zooms into the screen, then five animated steps with
   live language switching.
