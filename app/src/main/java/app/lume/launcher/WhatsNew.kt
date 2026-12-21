@@ -53,6 +53,10 @@ fun WhatsNewScreen(store: PrefsStore, onDone: () -> Unit) {
         Feature(LIcon.SEARCH, s.t("wn_4_t"), s.t("wn_4_b")),
         Feature(LIcon.IMAGE, s.t("wn_5_t"), s.t("wn_5_b")),
         Feature(LIcon.PALETTE, s.t("wn_6_t"), s.t("wn_6_b")),
+        Feature(LIcon.SUN, s.t("wn_7_t"), s.t("wn_7_b")),
+        Feature(LIcon.FILES, s.t("wn_8_t"), s.t("wn_8_b")),
+        Feature(LIcon.SPARKLE, s.t("wn_9_t"), s.t("wn_9_b")),
+        Feature(LIcon.HEART, s.t("wn_10_t"), s.t("wn_10_b")),
     )
     val finish = {
         store.set { it.copy(lastVersion = BuildConfig.VERSION_NAME) }

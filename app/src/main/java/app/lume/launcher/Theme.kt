@@ -27,6 +27,7 @@ val accents = listOf(
     Accent("Amber", Color(0xFFFFC46B)),
     Accent("Violet", Color(0xFFC08BFF)),
     Accent("Rose", Color(0xFFFF7EB6)),
+    Accent("Ice", Color(0xFF8CE1FF)),
 )
 
 class Strings(val lang: String) {
@@ -65,7 +66,7 @@ private val LumeShapes = Shapes(
 )
 
 @Composable
-fun LumeTheme(prefs: Prefs, content: @Composable () -> Unit) {
+fun LumeTheme(prefs: Prefs, wallpaperIndex: Int = prefs.wallpaper, content: @Composable () -> Unit) {
     val accent = accents[prefs.accent.coerceIn(0, accents.lastIndex)].color
     val scheme = if (prefs.dark) {
         darkColorScheme(
@@ -100,7 +101,7 @@ fun LumeTheme(prefs: Prefs, content: @Composable () -> Unit) {
         LocalDark provides prefs.dark,
         LocalGlass provides prefs.glass,
         LocalThemeStyle provides prefs.themeStyle,
-        LocalWallpaper provides wallpapers[prefs.wallpaper.coerceIn(0, wallpapers.lastIndex)],
+        LocalWallpaper provides wallpapers[wallpaperIndex.coerceIn(0, wallpapers.lastIndex)],
         LocalLayoutDirection provides if (I18n.isRtl(prefs.language)) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {
         MaterialTheme(colorScheme = scheme, typography = LumeTypography, shapes = LumeShapes, content = content)

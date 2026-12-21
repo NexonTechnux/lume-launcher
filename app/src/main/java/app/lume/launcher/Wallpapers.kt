@@ -19,6 +19,7 @@ enum class WallStyle {
     AURORA, DUNE, MONO, BLOOM, TIDE, ORBIT, EMBER,
     FROST, MEADOW, NOON, INK, NEBULA, SANDSTONE, GLACIER, NOIR,
     LAGOON, ECLIPSE, LINEN, PETAL, SUMMIT,
+    SAKURA, COBALT, AMBER, MIST, LUME,
 }
 
 /**
@@ -53,6 +54,11 @@ val wallpapers: List<WallpaperSpec> = listOf(
     WallpaperSpec("Linen", true, WallStyle.LINEN, listOf(Color(0xFFF3EEE6), Color(0xFFE7DFD3))),
     WallpaperSpec("Petal", true, WallStyle.PETAL, listOf(Color(0xFFFBEFF4), Color(0xFFF3D9E6))),
     WallpaperSpec("Summit", true, WallStyle.SUMMIT, listOf(Color(0xFFE8EEF4), Color(0xFFC9D6E3))),
+    WallpaperSpec("Sakura", true, WallStyle.SAKURA, listOf(Color(0xFFFBEDF2), Color(0xFFF3DCE6))),
+    WallpaperSpec("Cobalt", false, WallStyle.COBALT, listOf(Color(0xFF06102E), Color(0xFF020617))),
+    WallpaperSpec("Amber", false, WallStyle.AMBER, listOf(Color(0xFF1A0F05), Color(0xFF0A0502))),
+    WallpaperSpec("Mist", true, WallStyle.MIST, listOf(Color(0xFFF0F2F5), Color(0xFFDDE2E8))),
+    WallpaperSpec("Lume", false, WallStyle.LUME, listOf(Color(0xFF0B0705), Color(0xFF050302))),
 )
 
 @Composable
@@ -284,10 +290,74 @@ fun DrawScope.drawWallpaper(spec: WallpaperSpec, w: Float = size.width, h: Float
                 topLeft = Offset(0f, h * 0.72f), size = androidx.compose.ui.geometry.Size(w, h * 0.28f)
             )
         }
+        WallStyle.SAKURA -> {
+            base(c[0], c[1], w, h)
+            blob(Color.White.copy(alpha = 0.8f), w * 0.3f, h * 0.15f, w * 0.9f)
+            blob(Color(0xFFF7C1D4).copy(alpha = 0.5f), w * 0.8f, h * 0.7f, w * 0.8f)
+            // petals
+            var seed = 11L
+            fun rnd(): Float {
+                seed = seed * 6364136223846793005L + 1442695040888963407L
+                return ((seed ushr 33).toInt() and 0x7FFFFFFF) / 2147483647f
+            }
+            repeat(7) {
+                val cx = rnd() * w
+                val cy = rnd() * h
+                val r = w * (0.02f + rnd() * 0.03f)
+                drawCircle(Color(0xFFEBA6BF).copy(alpha = 0.5f), r, Offset(cx, cy))
+                drawCircle(Color(0xFFF7C1D4).copy(alpha = 0.45f), r * 0.7f, Offset(cx + r * 0.5f, cy + r * 0.3f))
+            }
+        }
+        WallStyle.COBALT -> {
+            base(c[0], c[1], w, h)
+            blob(Color(0xFF2E5BFF).copy(alpha = 0.35f), w * 0.5f, h * 0.9f, w * 0.95f)
+            blob(Color(0xFF4D9BFF).copy(alpha = 0.16f), w * 0.85f, h * 0.2f, w * 0.6f)
+            var x = w * 0.08f
+            while (x < w) {
+                drawLine(Color.White.copy(alpha = 0.035f), Offset(x, 0f), Offset(x, h), 1f)
+                x += w * 0.09f
+            }
+            drawCircle(Color.White.copy(alpha = 0.85f), w * 0.004f, Offset(w * 0.24f, h * 0.22f))
+        }
+        WallStyle.AMBER -> {
+            base(c[0], c[1], w, h)
+            blob(Color(0xFFFFA53D).copy(alpha = 0.38f), w * 0.5f, h * 0.62f, w * 0.75f)
+            blob(Color(0xFFFF6B2B).copy(alpha = 0.20f), w * 0.5f, h * 0.9f, w * 0.6f)
+            drawCircle(Color(0xFFFFD9A0).copy(alpha = 0.10f), w * 0.3f, Offset(w * 0.5f, h * 0.62f), style = Stroke(width = 1.2f))
+            drawCircle(Color(0xFFFFD9A0).copy(alpha = 0.07f), w * 0.45f, Offset(w * 0.5f, h * 0.62f), style = Stroke(width = 1.2f))
+        }
+        WallStyle.MIST -> {
+            base(c[0], c[1], w, h)
+            blob(Color.White.copy(alpha = 0.85f), w * 0.2f, h * 0.3f, w * 0.9f)
+            blob(Color(0xFFC9D3DE).copy(alpha = 0.5f), w * 0.85f, h * 0.15f, w * 0.7f)
+            blob(Color.White.copy(alpha = 0.7f), w * 0.7f, h * 0.9f, w * 0.8f)
+            blob(Color(0xFFB9C6D4).copy(alpha = 0.35f), w * 0.1f, h * 0.85f, w * 0.6f)
+        }
+        WallStyle.LUME -> {
+            base(c[0], c[1], w, h)
+            blob(Color(0xFFFFB35C).copy(alpha = 0.30f), w * 0.32f, h * 0.74f, w * 0.85f)
+            blob(Color(0xFFFF7E7E).copy(alpha = 0.16f), w * 0.82f, h * 0.22f, w * 0.6f)
+            blob(Color(0xFF8CE1FF).copy(alpha = 0.10f), w * 0.15f, h * 0.15f, w * 0.5f)
+            stars(w, h, 28, 99L)
+        }
     }
 }
 
 // ---------------------------------------------------------------- helpers
+
+/** Morning light, afternoon anything, evening and night dark. */
+fun smartWallpaperIndex(hour: Int, daySeed: Int = java.time.LocalDate.now().dayOfYear): Int {
+    val light = wallpapers.indices.filter { wallpapers[it].light }
+    val dark = wallpapers.indices.filter { !wallpapers[it].light }
+    val pool = when {
+        hour in 4..10 -> light
+        hour in 11..16 -> wallpapers.indices.toList()
+        hour in 17..20 -> dark
+        else -> dark
+    }
+    if (pool.isEmpty()) return 0
+    return pool[Math.floorMod(daySeed + hour, pool.size)]
+}
 
 /** Paints [spec] into the system wallpaper, so the phone matches the launcher. */
 fun setSystemWallpaper(context: Context, spec: WallpaperSpec) {

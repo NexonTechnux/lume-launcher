@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -113,8 +114,8 @@ private fun DrawerContent(
     LaunchedEffect(query) { pager.scrollToPage(0) }
 
     Box(Modifier.fillMaxSize()) {
-        Wallpaper(LocalWallpaper.current, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
+        Wallpaper(LocalWallpaper.current, Modifier.fillMaxSize().blur(22.dp))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.52f)))
 
         var drag by remember { mutableStateOf(0f) }
         Column(
@@ -234,6 +235,16 @@ private fun DrawerContent(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+            }
+
+            if (entries.isEmpty()) {
+                Spacer(Modifier.height(30.dp))
+                Text(
+                    if (query.isBlank()) s.t("no_apps") else s.t("no_results", query),
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 14.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             HorizontalPager(

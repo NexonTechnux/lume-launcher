@@ -54,7 +54,17 @@ class MainActivity : ComponentActivity() {
         UpdateCenter.checkInBackground(this)
         setContent {
             val prefs = store.value
-            LumeTheme(prefs) {
+            var hourNow by remember { mutableStateOf(java.time.LocalTime.now().hour) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    delay(30_000)
+                    hourNow = java.time.LocalTime.now().hour
+                }
+            }
+            val effectiveWall = remember(prefs.smartWallpaper, hourNow, prefs.wallpaper) {
+                if (prefs.smartWallpaper) smartWallpaperIndex(hourNow) else prefs.wallpaper
+            }
+            LumeTheme(prefs, wallpaperIndex = effectiveWall) {
                 var rootSize by remember { mutableStateOf(IntSize.Zero) }
                 var inSetup by remember { mutableStateOf(!prefs.setupDone) }
                 var whatsNew by remember { mutableStateOf(false) }
@@ -107,13 +117,13 @@ class MainActivity : ComponentActivity() {
                     val window = (view.context as? Activity)?.window ?: return@SideEffect
                     val controller = WindowCompat.getInsetsController(window, view)
                     val lightIcons = !inSetup && opened == null && !drawer &&
-                        wallpapers[prefs.wallpaper.coerceIn(0, wallpapers.lastIndex)].light
+                        wallpapers[effectiveWall.coerceIn(0, wallpapers.lastIndex)].light
                     controller.isAppearanceLightStatusBars = lightIcons
                     controller.isAppearanceLightNavigationBars = lightIcons
                     // The starting window already wears the wallpaper's own
                     // colors, so coming back from an app never flashes the
                     // system background first.
-                    syncWindowBackground(wallpapers[prefs.wallpaper.coerceIn(0, wallpapers.lastIndex)])
+                    syncWindowBackground(wallpapers[effectiveWall.coerceIn(0, wallpapers.lastIndex)])
                 }
 
                 fun openScreen(screen: LumeScreen, rect: Rect) {

@@ -2,6 +2,7 @@ package app.lume.launcher
 
 import android.app.role.RoleManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -9,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -56,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -79,7 +82,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val SETUP_STEPS = 5
+private const val SETUP_STEPS = 7
 
 @Composable
 fun SetupFlow(prefs: Prefs, store: PrefsStore, onDone: () -> Unit) {
@@ -87,7 +90,9 @@ fun SetupFlow(prefs: Prefs, store: PrefsStore, onDone: () -> Unit) {
     BackHandler(enabled = step > 0) { step-- }
     val wall = LocalWallpaper.current
     Box(Modifier.fillMaxSize()) {
-        AnimatedWallpaper(wall)
+        Crossfade(targetState = wall, animationSpec = tween(700), label = "setupWall") { spec ->
+            Wallpaper(spec, Modifier.fillMaxSize().blur(30.dp))
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -140,6 +145,8 @@ fun SetupFlow(prefs: Prefs, store: PrefsStore, onDone: () -> Unit) {
                     2 -> WallpaperStep(prefs, store) { step++ }
                     3 -> StyleStep(prefs, store) { step++ }
                     4 -> HomeSetupStep { step++ }
+                    5 -> SupportStep { step++ }
+                    6 -> TelegramStep { step++ }
                     else -> ReadyStep {
                         store.set { it.copy(setupDone = true) }
                         onDone()
@@ -531,7 +538,10 @@ private fun StyleStep(prefs: Prefs, store: PrefsStore, onNext: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             Text(s.t("accent_color"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 accents.forEachIndexed { i, a ->
                     AccentSwatch(a.color, prefs.accent == i) { store.set { it.copy(accent = i) } }
                 }
@@ -684,6 +694,97 @@ private fun HomeSetupStep(onNext: () -> Unit) {
             color = Color.White.copy(alpha = 0.45f),
             textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+// ------------------------------------------------------------------ support
+
+@Composable
+private fun PulsingBadge(icon: LIcon, colors: List<Color>) {
+    val t = rememberInfiniteTransition(label = "badge")
+    val pulse by t.animateFloat(
+        1f, 1.06f,
+        infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "pulse",
+    )
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(92.dp)
+                .graphicsLayer {
+                    scaleX = pulse
+                    scaleY = pulse
+                }
+                .clip(RoundedCornerShape(30.dp))
+                .background(Brush.linearGradient(colors)),
+            contentAlignment = Alignment.Center,
+        ) { LumeIcon(icon, Color.White, Modifier.size(42.dp)) }
+    }
+}
+
+@Composable
+private fun SupportStep(onNext: () -> Unit) {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    val accent = LocalAccent.current
+    Column(Modifier.fillMaxSize()) {
+        Spacer(Modifier.height(18.dp))
+        SetupTitle(s.t("support_title"))
+        Spacer(Modifier.height(8.dp))
+        SetupSub(s.t("support_sub"))
+        Spacer(Modifier.weight(0.5f))
+        GlassCard(Modifier.fillMaxWidth(), corner = 30.dp) {
+            PulsingBadge(LIcon.HEART, listOf(accent, Color(0xFF8B5CF6)))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "github.com/NexonTechnux/lume-launcher",
+                Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.55f),
+            )
+            Spacer(Modifier.height(16.dp))
+            PillButton(s.t("star_button"), onClick = {
+                launchIntent(
+                    context,
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/NexonTechnux/lume-launcher")),
+                )
+            })
+        }
+        Spacer(Modifier.weight(1f))
+        PillButton(s.t("continue"), primary = false, onClick = onNext)
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun TelegramStep(onNext: () -> Unit) {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize()) {
+        Spacer(Modifier.height(18.dp))
+        SetupTitle(s.t("telegram_title"))
+        Spacer(Modifier.height(8.dp))
+        SetupSub(s.t("telegram_sub"))
+        Spacer(Modifier.weight(0.5f))
+        GlassCard(Modifier.fillMaxWidth(), corner = 30.dp) {
+            PulsingBadge(LIcon.MESSAGE, listOf(Color(0xFF37BBFE), Color(0xFF1C7ED6)))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "t.me/LumeLauncher",
+                Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.55f),
+            )
+            Spacer(Modifier.height(16.dp))
+            PillButton(s.t("join_button"), onClick = {
+                launchIntent(context, Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/LumeLauncher")))
+            })
+        }
+        Spacer(Modifier.weight(1f))
+        PillButton(s.t("continue"), primary = false, onClick = onNext)
         Spacer(Modifier.height(16.dp))
     }
 }

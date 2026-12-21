@@ -3,7 +3,7 @@
 A calm, open-source launcher for Android - a home screen that feels like light
 through glass.
 
-**Version 1.0.1.** Built with Kotlin and Jetpack Compose. GPL-3.0.
+**Version 1.0.2.** Built with Kotlin and Jetpack Compose. GPL-3.0.
 
 ---
 
@@ -13,7 +13,8 @@ through glass.
   in **Social**, LumeAI sits up front, and the rest is what you pin. The full
   app list lives in the drawer, not on the home screen.
 - **Folders by drag & drop** - drag an app onto another app (or onto a folder)
-  to group them. With an AI connected, one tap names the folder from its apps.
+  to group them; pull a folder taller to see everything. With an AI connected,
+  one tap names the folder from its apps.
 - **Every app, with its stock icon** - the drawer lists all launchable apps with
   the phone's own icons. Icons are cached in memory *and* on disk and preloaded,
   so pages never blink empty.
@@ -30,9 +31,17 @@ through glass.
   parallax, rolling clock digits, dock bounce, wallpaper drift, drag & drop
   lift, icon-to-window open/close, animated folder sheets. All of it scaled by
   the phone's animation settings (including "remove animations").
-- **20 procedural wallpapers** - Aurora, Dune, Mono, Bloom, Tide, Orbit, Ember,
+- **25 procedural wallpapers** - Aurora, Dune, Mono, Bloom, Tide, Orbit, Ember,
   Frost, Meadow, Noon, Ink, Nebula, Sandstone, Glacier, Noir, Lagoon, Eclipse,
-  Linen, Petal, Summit. Drawn at runtime: sharp at any resolution.
+  Linen, Petal, Summit, Sakura, Cobalt, Amber, Mist and Lume (the developer's
+  pick). Drawn at runtime: sharp at any resolution.
+- **Smart wallpaper** - optionally let the wallpaper follow the time of day:
+  light in the morning, any in the afternoon, dark in the evening and at night.
+- **Backup and restore** - save everything as a `.lume` file (a JSON document
+  with a Lume-only magic header, API keys excluded) and restore it from
+  Settings ▸ About.
+- **Community** - setup offers to star the GitHub repo and to join the
+  [Telegram channel](https://t.me/LumeLauncher); both links live in Settings too.
 - **Animated setup, One UI style** - a phone mock that scrolls from a generic
   launcher to Lume and zooms into the screen, then five animated steps with
   live language switching.

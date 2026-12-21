@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -244,7 +246,7 @@ private fun SettingsMain(
                         )
                         "about" -> SectionRow(
                             LIcon.INFO, s.t("about"),
-                            "Lume 1.0.1",
+                            "Lume 1.0.2",
                             onClick = { onOpen(SettingsSub.ABOUT) },
                         )
                     }
@@ -310,7 +312,10 @@ private fun AppearanceSection(prefs: Prefs, store: PrefsStore) {
         Spacer(Modifier.height(18.dp))
         Text(s.t("accent_color"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f))
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             accents.forEachIndexed { i, acc ->
                 AccentSwatch(acc.color, prefs.accent == i) { store.set { it.copy(accent = i) } }
             }
@@ -351,6 +356,11 @@ private fun WallpaperSection(prefs: Prefs, store: PrefsStore, onOpen: (SettingsS
                 contentAlignment = Alignment.Center
             ) { LumeIcon(LIcon.CHEVRON_RIGHT, accent, Modifier.size(16.dp)) }
         }
+        Divider()
+        SectionRow(LIcon.SPARKLE, s.t("smart_wallpaper"), trailing = {
+            Toggle(prefs.smartWallpaper) { v -> store.set { it.copy(smartWallpaper = v) } }
+        })
+        Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -482,6 +492,27 @@ private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit
     val accent = LocalAccent.current
     val updateState = UpdateCenter.state
     val updateLabel = updateStatusLabel(updateState, s)
+    var backupMsg by remember { mutableStateOf<String?>(null) }
+    val createBackup = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            backupMsg = if (LumeBackup.export(context, store.value, uri)) s.t("backup_done") else s.t("restore_failed")
+        }
+    }
+    val openBackup = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val restored = LumeBackup.import(context, uri)
+            if (restored != null) {
+                store.set { restored }
+                backupMsg = s.t("restore_done")
+            } else {
+                backupMsg = s.t("restore_failed")
+            }
+        }
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -499,12 +530,12 @@ private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit
                 ) { LumeIcon(LIcon.SPARKLE, Color.White, Modifier.size(38.dp)) }
                 Spacer(Modifier.height(12.dp))
                 Text("Lume", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("1.0.1", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
+                Text("1.0.2", fontSize = 13.sp, color = Color.White.copy(alpha = 0.5f))
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth(), corner = 24.dp, contentPadding = PaddingValues(vertical = 6.dp)) {
-                InfoRow(s.t("version"), "1.0.1 (3)")
+                InfoRow(s.t("version"), "1.0.2 (4)")
                 Divider()
                 SectionRow(
                     if (updateState is UpdateCenter.State.Ready) LIcon.SPARKLE else LIcon.SHIELD,
@@ -528,6 +559,37 @@ private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit
                     }
                 })
                 Divider()
+                SectionRow(LIcon.MESSAGE, s.t("telegram"), "@LumeLauncher", onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/LumeLauncher"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Exception) {
+                    }
+                })
+                Divider()
+                SectionRow(LIcon.HEART, s.t("share_lume"), onClick = {
+                    try {
+                        val share = Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Lume - a calm open-source launcher for Android\n" +
+                                    "https://github.com/NexonTechnux/lume-launcher"
+                            )
+                        context.startActivity(
+                            Intent.createChooser(share, s.t("share_lume"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Exception) {
+                    }
+                })
+                Divider()
+                SectionRow(LIcon.FILES, s.t("backup"), onClick = { createBackup.launch("lume-backup.lume") })
+                Divider()
+                SectionRow(LIcon.FILES, s.t("restore"), onClick = { openBackup.launch(arrayOf("*/*")) })
+                Divider()
                 SectionRow(LIcon.HOME, s.t("home_setup_button"), onClick = {
                     try {
                         context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
@@ -541,6 +603,13 @@ private fun AboutPage(prefs: Prefs, store: PrefsStore, onReplaySetup: () -> Unit
                     onClose()
                 })
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                backupMsg ?: s.t("backup_hint"),
+                fontSize = 11.5.sp,
+                color = Color.White.copy(alpha = if (backupMsg != null) 0.7f else 0.4f),
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
         }
         item {
             Text(

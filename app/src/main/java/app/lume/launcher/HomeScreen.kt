@@ -38,12 +38,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -410,10 +412,12 @@ private fun Enter(delayMs: Int, content: @Composable () -> Unit) {
 private fun HomeHeader(darkText: Boolean, onSettings: (Rect) -> Unit) {
     val s = LocalStrings.current
     val hour = remember { LocalTime.now().hour }
-    val key = when {
-        hour in 5..11 -> "greeting_morning"
-        hour in 12..17 -> "greeting_afternoon"
-        else -> "greeting_evening"
+    val key = when (hour) {
+        in 4..10 -> "greeting_morning"
+        in 11..13 -> "greeting_lunch"
+        in 14..16 -> "greeting_afternoon"
+        in 17..20 -> "greeting_evening"
+        else -> "greeting_night"
     }
     var rect by remember { mutableStateOf(Rect.Zero) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -777,6 +781,12 @@ private fun FolderHost(
         val dark = LocalDark.current
         val accent = LocalAccent.current
         val members = shown.apps.mapNotNull { byPkg[it] }
+        var expanded by remember(shown.id) { mutableStateOf(false) }
+        val heightFactor by animateFloatAsState(
+            if (expanded) 0.92f else 0.52f,
+            spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+            label = "folderHeight",
+        )
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
@@ -793,8 +803,31 @@ private fun FolderHost(
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 24.dp)
                     .fillMaxWidth()
+                    .fillMaxHeight(heightFactor)
             ) {
-                GlassCard(Modifier.fillMaxWidth(), corner = 32.dp) {
+                GlassCard(Modifier.fillMaxSize(), corner = 32.dp, contentPadding = PaddingValues(20.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .pressable(scaleDown = 1f) { expanded = !expanded },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(if (dark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.15f))
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        LumeIcon(
+                            LIcon.CHEVRON_DOWN,
+                            muted(dark).copy(alpha = 0.7f),
+                            Modifier.size(14.dp).graphicsLayer { rotationZ = if (expanded) 0f else 180f },
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         FolderIcon(shown, byPkg, 44.dp)
                         Spacer(Modifier.width(12.dp))
@@ -844,7 +877,7 @@ private fun FolderHost(
                     Spacer(Modifier.height(16.dp))
                     Column(
                         Modifier
-                            .heightInMax()
+                            .weight(1f)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -883,7 +916,6 @@ private fun FolderHost(
 }
 
 private fun Modifier.heightInMax(): Modifier = this.heightIn(max = 360.dp)
-
 @Composable
 private fun Dock(entries: List<DockEntry>, darkText: Boolean, drawerOpen: Boolean) {
     if (entries.isEmpty()) return

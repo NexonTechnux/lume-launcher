@@ -20,6 +20,7 @@ data class Prefs(
     val swipeUp: Boolean = true,
     val doubleTap: Boolean = false,
     val glass: Float = 0.7f,
+    val smartWallpaper: Boolean = false,
     val themeStyle: Int = 0,
     val searchEngine: Int = 0,
     val aiProvider: String = "",
@@ -55,6 +56,7 @@ class PrefsStore(context: Context) {
             swipeUp = sp.getBoolean("swipeUp", true),
             doubleTap = sp.getBoolean("doubleTap", false),
             glass = sp.getFloat("glass", 0.7f),
+            smartWallpaper = sp.getBoolean("smartWallpaper", false),
             themeStyle = sp.getInt("themeStyle", 0),
             searchEngine = sp.getInt("searchEngine", 0),
             aiProvider = sp.getString("aiProvider", "") ?: "",
@@ -82,6 +84,7 @@ class PrefsStore(context: Context) {
             .putBoolean("swipeUp", next.swipeUp)
             .putBoolean("doubleTap", next.doubleTap)
             .putFloat("glass", next.glass)
+            .putBoolean("smartWallpaper", next.smartWallpaper)
             .putInt("themeStyle", next.themeStyle)
             .putInt("searchEngine", next.searchEngine)
             .putString("aiProvider", next.aiProvider)
