@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lume Launcher - the calm open-source Android launcher</title>
+<meta name="description" content="Lume Launcher is a calm, open-source home screen for Android: smart folders, widgets, LumeAI, real weather, 25 minimal wallpapers and 12 languages. Free, GPL-3.0, built with Kotlin and Jetpack Compose.">
+<meta name="keywords" content="Lume Launcher, Android launcher, open source launcher, home screen, Jetpack Compose, LumeAI, widgets, APK">
+<link rel="canonical" href="https://nexontechnux.github.io/lume-launcher/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lume Launcher - the calm open-source Android launcher">
+<meta property="og:description" content="A home screen that feels like light through glass. Smart folders, widgets, LumeAI, real weather, 25 wallpapers, 12 languages.">
+<meta property="og:url" content="https://nexontechnux.github.io/lume-launcher/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Lume Launcher - open-source Android launcher">
+<meta name="twitter:description" content="A home screen that feels like light through glass. Free and open source, GPL-3.0.">
+<meta name="theme-color" content="#07080D">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%230B0E1A'/%3E%3Ccircle cx='54' cy='54' r='26' fill='%237C5CFF' opacity='.45'/%3E%3Cpath d='M28 64a26 26 0 0 1 52 0' stroke='%23fff' stroke-width='3.2' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='54' cy='38' r='3' fill='%23fff'/%3E%3C/svg%3E">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Lume Launcher",
+  "alternateName": "Lume",
+  "operatingSystem": "Android",
+  "applicationCategory": "UtilitiesApplication",
+  "description": "A calm, open-source launcher for Android with smart folders, widgets, LumeAI, real weather and 25 minimal wallpapers.",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "url": "https://github.com/NexonTechnux/lume-launcher",
+  "codeRepository": "https://github.com/NexonTechnux/lume-launcher",
+  "author": { "@type": "Organization", "name": "Lume" }
+}
+</script>
+<style>
+  :root {
+    --bg: #05060B;
+    --fg: #F4F4F8;
+    --muted: #A9AAB4;
+    --accent: #8CE1FF;
+    --glass: rgba(255,255,255,.06);
+    --line: rgba(255,255,255,.12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  .glow {
+    position: fixed; inset: -20vh -20vw; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(40vw 40vw at 20% 10%, rgba(124,231,255,.16), transparent 60%),
+      radial-gradient(50vw 50vw at 85% 25%, rgba(124,92,255,.18), transparent 60%),
+      radial-gradient(45vw 45vw at 50% 100%, rgba(255,179,92,.10), transparent 60%);
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 22px 40px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand svg { width: 54px; height: 54px; border-radius: 16px; box-shadow: 0 10px 40px rgba(124,92,255,.35); }
+  .brand span { font-weight: 700; font-size: 20px; letter-spacing: -.3px; }
+  h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.08; letter-spacing: -1.6px; margin: 48px 0 14px; font-weight: 800; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lead { color: var(--muted); font-size: clamp(16px, 2.2vw, 19px); max-width: 620px; margin: 0 0 30px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 30px 0 8px; }
+  .btn { display: inline-block; text-decoration: none; font-weight: 600; font-size: 15px; padding: 13px 24px; border-radius: 999px; transition: transform .15s ease, background .2s; }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), #7C5CFF); color: #0A0A10; }
+  .btn.ghost { color: var(--fg); border: 1px solid var(--line); background: var(--glass); }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  h2 { font-size: 22px; letter-spacing: -.4px; margin: 56px 0 16px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .card { background: var(--glass); border: 1px solid var(--line); border-radius: 20px; padding: 18px 18px 16px; backdrop-filter: blur(14px); }
+  .card b { display: block; font-size: 15px; margin-bottom: 4px; }
+  .card span { color: var(--muted); font-size: 13.5px; }
+  .note { margin-top: 46px; padding: 16px 18px; border-radius: 16px; border: 1px dashed var(--line); color: var(--muted); font-size: 13px; }
+  footer { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 22px; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<main class="wrap">
+  <header class="brand">
+    <svg viewBox="0 0 108 108" aria-hidden="true">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#1A1F33"/><stop offset="1" stop-color="#07080D"/>
+        </linearGradient>
+        <radialGradient id="orb" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#7CE7FF" stop-opacity=".9"/>
+          <stop offset=".55" stop-color="#7C5CFF" stop-opacity=".5"/>
+          <stop offset="1" stop-color="#7C5CFF" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="108" height="108" rx="24" fill="url(#bg)"/>
+      <circle cx="54" cy="54" r="30" fill="url(#orb)"/>
+      <path d="M28 64a26 26 0 0 1 52 0" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+      <circle cx="54" cy="38" r="3" fill="#fff"/>
+    </svg>
+    <span>Lume Launcher</span>
+  </header>
+
+  <h1>Your home, in a <em>new light</em>.</h1>
+  <p class="lead">Lume is a calm, open-source launcher for Android. Smart folders, widgets, an AI assistant, real weather and twenty-five hand-drawn wallpapers - in twelve languages.</p>
+
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/NexonTechnux/lume-launcher/releases/latest">Download the APK</a>
+    <a class="btn ghost" href="https://github.com/NexonTechnux/lume-launcher">Source on GitHub</a>
+    <a class="btn ghost" href="https://t.me/LumeLauncher">Telegram</a>
+  </div>
+  <p class="meta">Free · GPL-3.0 · Android 8+ · Kotlin &amp; Jetpack Compose</p>
+
+  <h2>Why Lume</h2>
+  <div class="grid">
+    <div class="card"><b>A smarter home</b><span>Messaging apps gather in Messages, social apps in Social, and what matters stays in front.</span></div>
+    <div class="card"><b>Widgets that fit</b><span>Twenty hand-drawn Lume widgets plus your phone's own Android widgets.</span></div>
+    <div class="card"><b>LumeAI</b><span>Connect Gemini, Groq, ChatGPT or Claude with your own API key and chat from the launcher.</span></div>
+    <div class="card"><b>Real weather</b><span>Current conditions and the next twelve hours, with animated sun, clouds, rain and snow.</span></div>
+    <div class="card"><b>25 wallpapers</b><span>Minimal, drawn at runtime, sharp at any resolution - plus your official Android ones.</span></div>
+    <div class="card"><b>Glass or Material</b><span>Liquid glass or pure Material 3, dark or light, AMOLED black if you like.</span></div>
+    <div class="card"><b>12 languages</b><span>English, Italian, French, Spanish, German, Portuguese, Japanese, Korean, Chinese, Russian, Arabic and Hindi.</span></div>
+    <div class="card"><b>Updates itself</b><span>Checks GitHub releases on start and downloads new versions in the background.</span></div>
+  </div>
+
+  <div class="note">
+    Lume Launcher is an independent open-source project for Android. It is not
+    affiliated with, endorsed by, or connected to Lume IPTV or any other app
+    called Lume.
+  </div>
+
+  <footer>
+    <span>© 2026 Lume · GPL-3.0</span>
+    <span><a href="https://github.com/NexonTechnux/lume-launcher">GitHub</a> · <a href="https://t.me/LumeLauncher">Telegram</a></span>
+  </footer>
+</main>
+</body>
+</html>
