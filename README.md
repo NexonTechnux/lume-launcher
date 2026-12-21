@@ -66,6 +66,23 @@ role to use it as your home screen.
 > The APK is signed with the project's release key. Updates only install over
 > builds signed with the same key - keep the keystore safe if you fork it.
 
+## Downloads
+
+APK downloads from GitHub Releases (snapshot of 2026-12-21):
+
+| Release | APK | Downloads |
+| --- | --- | ---: |
+| v1.0.2 | Lume-1.0.2.apk | 4 |
+| v1.0.1 | Lume-1.0.1.apk | 5 |
+| v1.0.0 | Lume-1.0.0.apk | 6 |
+| v0.1.0-prototype | Lume-0.1.0-prototype.apk | 2 |
+| **Total** | | **17** |
+
+Live counters (they update themselves):
+
+![total downloads](https://img.shields.io/github/downloads/NexonTechnux/lume-launcher/total)
+![latest release downloads](https://img.shields.io/github/downloads/NexonTechnux/lume-launcher/latest/total)
+
 ## Build
 
 Requirements: JDK 21, Android SDK with platform 37.0, internet for the first
